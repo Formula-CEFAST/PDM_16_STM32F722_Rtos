@@ -24,17 +24,6 @@ static bool canSoftStartActive[MAX_INDICE_DRIVERS] = {false};
 
 // ================= INIT =================
 
-/* TIM3 and TIM12 (output PWMs) run from the same 1 MHz tick with ARR 9999
-   (100 Hz). Restarting them together makes every output turn on at CNT = 0,
-   so the ADC1 trigger on TIM3 CH4 (ADC_SAMPLE_DELAY_US) lands in the on-phase
-   of all of them. TIM8 (ADC2 trigger, SW1..SW4) is started in the same
-   instant so its triggers stay locked to the PWM phase.
-   UG also reloads prescaler and preloaded compare values.
-   The servo timers (TIM2/TIM4, 20 ms) are started here too, with a fixed
-   offset (SERVO_PHASE_US), so their edges never fall in the ADC1 scan.
-   Servo_InitConfig (ServoTask) only enables the channels: HAL_TIM_PWM_Start
-   sets CEN again but does not touch CNT, so the phase set here is kept in
-   whatever order the two tasks run. */
 #if (SERVO_PERIOD_US != 2u * ADC_PWM_PERIOD_US)
 #error "Servo period must be 2x the output PWM period to stay phase-locked"
 #endif
@@ -43,6 +32,8 @@ static bool canSoftStartActive[MAX_INDICE_DRIVERS] = {false};
 #error "SERVO_PHASE_US puts a servo edge inside the ADC1 scan window"
 #endif
 
+/* Reinicia todos os timers de PWM no mesmo instante: as saidas ligam juntas e os disparos
+   dos ADCs e os servos ficam sempre na mesma posicao do periodo. */
 static void AlignPwmTimers(void)
 {
     const uint32_t primask = __get_PRIMASK();
@@ -54,7 +45,7 @@ static void AlignPwmTimers(void)
     TIM2->CR1  &= ~TIM_CR1_CEN;
     TIM4->CR1  &= ~TIM_CR1_CEN;
 
-    /* TIM8 = ADC2 trigger (SW1..SW4), period ADC_SW_TRIG_PERIOD_US, same 1 us tick */
+    /* TIM8 dispara o ADC2 a cada 250 us */
     TIM8->ARR   = ADC_SW_TRIG_PERIOD_US - 1u;
 
     TIM3->EGR   = TIM_EGR_UG;
@@ -63,11 +54,10 @@ static void AlignPwmTimers(void)
     TIM2->EGR   = TIM_EGR_UG;
     TIM4->EGR   = TIM_EGR_UG;
 
-    /* TIM8 updates (TRGO) when it wraps; starting it here puts the triggers at
-       ADC_SAMPLE_DELAY_US + k * ADC_SW_TRIG_PERIOD_US of each PWM period */
+    /* Disparos do ADC2 em 200, 450, 700 ... us de cada periodo */
     TIM8->CNT   = ADC_SW_TRIG_PERIOD_US - (ADC_SAMPLE_DELAY_US % ADC_SW_TRIG_PERIOD_US);
 
-    /* Servos wrap (pulse rises) when TIM3 CNT = SERVO_PHASE_US */
+    /* Pulso dos servos comeca aos 1000 us */
     TIM2->CNT   = SERVO_PERIOD_US - SERVO_PHASE_US;
     TIM4->CNT   = SERVO_PERIOD_US - SERVO_PHASE_US;
 
@@ -80,8 +70,8 @@ static void AlignPwmTimers(void)
     __set_PRIMASK(primask);
 }
 
-/* Keeps the output turn-off edge (CCR) out of the ADC1 scan window: a CCR
-   inside it is moved to the nearest edge of the window. 0 (off) is kept. */
+/* Se a saida fosse desligar no meio do scan do ADC1, empurra o desligar para a borda
+   mais proxima da janela. 0 (desligada) fica 0. */
 static uint32_t ClampPwmOutsideAdcWindow(uint32_t pw)
 {
     if ((pw > ADC1_WIN_START_US) && (pw < ADC1_WIN_END_US))
@@ -106,7 +96,7 @@ void OutputManager_Init(void)
                               driver_CfgParam[i].TIM_Channel);
         }
     }
-    /* ADC trigger (TIM3 CH4, no pin) + align output PWMs */
+    /* TIM3 CH4 dispara o ADC1; depois alinha todos os PWMs */
     HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_4);
     AlignPwmTimers();
 

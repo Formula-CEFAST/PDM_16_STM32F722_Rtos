@@ -146,12 +146,8 @@ void MX_TIM3_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN TIM3_Init 2 */
-  /* CH4: internal compare only (no GPIO), triggers ADC1 (T3_CC4) at
-     ADC_SAMPLE_DELAY_US after the PWM outputs turn on. Started in
-     OutputManager_Init together with the PWM alignment.
-     PWM2: OC4REF is low until CNT = CCR4 and rises there, so the ADC1
-     rising-edge trigger lands at ADC_SAMPLE_DELAY_US. (With PWM1 the rising
-     edge is at CNT = 0, and ADC1 converted exactly when the outputs switch.) */
+  /* CH4 (sem pino) dispara o ADC1 aos 450 us de cada periodo. PWM2 = a borda de subida
+     fica no CCR4, e nao no instante em que as saidas ligam. */
   sConfigOC.OCMode = TIM_OCMODE_PWM2;
   sConfigOC.Pulse = ADC_SAMPLE_DELAY_US;
   sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
