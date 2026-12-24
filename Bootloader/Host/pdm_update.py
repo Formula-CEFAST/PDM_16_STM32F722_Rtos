@@ -14,6 +14,7 @@ GET_INFO, BEGIN, WRITE, END, RESET = 1, 3, 4, 5, 6
 TARGET_ID, APP_ADDRESS, CAPACITY = 0x0722, 0x08010000, 448 * 1024
 VECTOR_BYTES = 480
 ERASE_TIMEOUT = 30  # Apaga ate 5 setores antes de responder.
+OUTPUT_ACTIVE = 9  # A aplicacao recusou: ha saida ligada.
 CHUNK_SIZE = 248  # Largest multiple of 8 that fits after the 4-byte offset.
 
 
@@ -44,7 +45,8 @@ def identify(port, wait_seconds=0):
         try:
             payload = exchange(port, GET_INFO, 1, b"", 29, 0.1 if wait_seconds else 0.6)
             break
-        except TimeoutError:
+        except (TimeoutError, ValueError):
+            # Durante um reset a linha pode trazer bytes soltos.
             if time.monotonic() >= deadline:
                 raise
     status, major, minor, patch, version, target, addr, size = struct.unpack("<B7I", payload)
@@ -54,6 +56,36 @@ def identify(port, wait_seconds=0):
     print(f"GET_INFO CRC válido: {major}.{minor}.{patch}, alvo 0x{target:04X}, "
           f"base 0x{addr:08X}, capacidade {size} bytes")
     return major, minor, patch
+
+
+class Refused(ValueError):
+    """A PDM respondeu, mas não aceitou o pedido."""
+
+
+def request_reset(port, mode, sequence=2):
+    status, echoed = exchange(port, RESET, sequence, bytes([mode]), 2)
+    if status == OUTPUT_ACTIVE:
+        raise Refused("A PDM recusou: há saída ligada. Desligue as saídas e tente de novo")
+    if (status, echoed) != (0, mode):
+        raise Refused(f"RESET rejeitado: status {status}, modo {echoed}")
+
+
+def enter_bootloader(port):
+    """A aplicação e o bootloader aceitam o mesmo pedido."""
+    for _ in range(3):
+        port.reset_input_buffer()
+        try:
+            request_reset(port, 1)
+        except Refused:
+            raise
+        except (TimeoutError, ValueError):
+            pass  # A resposta pode ter se perdido com o reset já feito.
+        try:
+            return identify(port, 1.5)
+        except (TimeoutError, ValueError):
+            pass
+    raise TimeoutError("Sem resposta da PDM. Confira os fios, ou use --aguardar-reset "
+                       "e aperte o reset")
 
 
 def check_image(data):
@@ -87,7 +119,7 @@ def update(port, data, interrupt_after=None, progress=print):
             progress(f"Confirmados {confirmed}/{len(data)} bytes")
             if block == interrupt_after:
                 print("Interrupção de teste antes do END_UPDATE.")
-                return
+                return False
         status, actual = struct.unpack("<BI", exchange(port, END, sequence, b"", 5, 15))
         if status != 0 or actual != checksum:
             raise ValueError(f"END_UPDATE falhou, status {status}, CRC Flash 0x{actual:08X}")
@@ -95,6 +127,7 @@ def update(port, data, interrupt_after=None, progress=print):
         raise ValueError(f"{error}. Último total confirmado: {confirmed} bytes. "
                          "Reinicie a transferência desde BEGIN_UPDATE.") from error
     print(f"Imagem confirmada, CRC Flash 0x{actual:08X}.")
+    return True
 
 
 def main():
@@ -117,19 +150,21 @@ def main():
                 data = source.read(CAPACITY + 1)
             check_image(data)
         with serial.Serial(args.porta, 115200, timeout=1, write_timeout=1) as port:
-            version = identify(port, 30 if args.aguardar_reset else 0)
+            if args.command == "info" or args.aguardar_reset:
+                version = identify(port, 30 if args.aguardar_reset else 0)
+            else:
+                version = enter_bootloader(port)
             if args.command == "info":
                 return
             if version < (0, 2, 0):
                 raise ValueError("Versão de bootloader sem atualização/reset")
             if args.command == "update":
-                update(port, data, args.interromper_apos)
-            else:
-                mode = 1 if args.modo == "boot" else 0
-                reply = exchange(port, RESET, 2, bytes([mode]), 2)
-                if reply != bytes([0, mode]):
-                    raise ValueError(f"RESET rejeitado: {reply.hex()}")
-                print("RESET confirmado.")
+                if update(port, data, args.interromper_apos):
+                    request_reset(port, 0)
+                    print("Reset pedido, a aplicação inicia em cerca de 1 s.")
+            elif args.modo == "app":
+                request_reset(port, 0)
+                print("Reset pedido, a aplicação inicia em cerca de 1 s.")
     except (OSError, ValueError) as error:
         raise SystemExit(f"{args.porta}: {error}") from error
 

@@ -14,7 +14,9 @@ struct.pack_into("<II", IMAGE, 0, 0x20040000, (pdm.APP_ADDRESS + pdm.VECTOR_BYTE
 
 
 class SerialModel:
-    def __init__(self, transfer_fault=False, target=pdm.TARGET_ID):
+    def __init__(self, transfer_fault=False, target=pdm.TARGET_ID, reset_status=0, lost_replies=0):
+        self.lost_replies = lost_replies
+        self.reset_status = reset_status
         self.transfer_fault = transfer_fault
         self.target = target
         self.ops = []
@@ -42,6 +44,8 @@ class SerialModel:
         elif op == pdm.END:
             assert self.data == IMAGE
             reply = struct.pack("<BI", 0, zlib.crc32(self.data))
+        elif op == pdm.RESET:
+            reply = bytes([self.reset_status, payload[0]])
         else:
             raise AssertionError(op)
         header = struct.pack("<2sBBHH", marker, 1, op | 0x80, sequence, len(reply))
@@ -49,6 +53,9 @@ class SerialModel:
         if self.transfer_fault and op == pdm.WRITE:
             crc ^= 1
         self.response = header + reply + struct.pack("<I", crc)
+        if self.lost_replies:
+            self.lost_replies -= 1
+            self.response = self.response[:5]
         return len(frame)
 
     def read(self, size):
@@ -84,6 +91,22 @@ class TestClient(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Vetores"):
             pdm.update(port, bytes(len(IMAGE)), progress=lambda message: None)
         self.assertFalse(port.ops)
+
+    def test_enter_bootloader(self):
+        port = SerialModel()
+        self.assertEqual(pdm.enter_bootloader(port), (0, 2, 0))
+        self.assertEqual(port.ops, [pdm.RESET, pdm.GET_INFO])
+
+    def test_lost_reset_reply_is_tolerated(self):
+        port = SerialModel(lost_replies=1)
+        self.assertEqual(pdm.enter_bootloader(port), (0, 2, 0))
+        self.assertEqual(port.ops, [pdm.RESET, pdm.GET_INFO])
+
+    def test_refused_when_output_is_active(self):
+        port = SerialModel(reset_status=pdm.OUTPUT_ACTIVE)
+        with self.assertRaisesRegex(ValueError, "saída ligada"):
+            pdm.enter_bootloader(port)
+        self.assertEqual(port.ops, [pdm.RESET])
 
 
 if __name__ == "__main__":
