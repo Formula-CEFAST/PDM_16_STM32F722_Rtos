@@ -97,7 +97,11 @@ def check_image(data):
         raise ValueError("Vetores inválidos. Use o BIN da aplicação em 0x08010000")
 
 
-def update(port, data, interrupt_after=None, progress=print):
+def print_progress(confirmed, total):
+    print(f"Confirmados {confirmed}/{total} bytes")
+
+
+def update(port, data, interrupt_after=None, progress=print_progress):
     check_image(data)
     if interrupt_after is not None and not 0 < interrupt_after * CHUNK_SIZE < len(data):
         raise ValueError("A interrupção de teste deve deixar a imagem incompleta")
@@ -116,7 +120,7 @@ def update(port, data, interrupt_after=None, progress=print):
                 raise ValueError(f"WRITE_CHUNK no offset {offset}, status {status}, total {reported}")
             sequence += 1
             confirmed = reported
-            progress(f"Confirmados {confirmed}/{len(data)} bytes")
+            progress(confirmed, len(data))
             if block == interrupt_after:
                 print("Interrupção de teste antes do END_UPDATE.")
                 return False

@@ -19,6 +19,14 @@ python Bootloader/Host/pdm_update.py COM4 update build/Debug/PDM_16_F72_Rtos.bin
 O programa pede à aplicação para ir ao bootloader, apaga, grava, confere o CRC e reinicia.
 Se o envio parar no meio, repita o comando: a imagem incompleta não é iniciada.
 
+Com janela, em vez de linha de comando: `python Bootloader/Host/pdm_update_gui.py`. Para gerar um
+`.exe` que não precisa de Python instalado:
+
+```powershell
+pip install pyserial pyinstaller
+pyinstaller --onefile --windowed --name AtualizarPDM --distpath build/tools --workpath build/pyinstaller --specpath build Bootloader/Host/pdm_update_gui.py
+```
+
 | Situação | O que fazer |
 | --- | --- |
 | "há saída ligada" | Desligue as saídas. Comando de servo, ESC ou CAN diferente de zero também conta. As AlwaysOn não contam. |

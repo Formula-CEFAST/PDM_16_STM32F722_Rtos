@@ -66,20 +66,20 @@ class TestClient(unittest.TestCase):
     def test_full_update_with_short_final_chunk(self):
         port = SerialModel()
         self.assertEqual(pdm.identify(port), (0, 2, 0))
-        pdm.update(port, IMAGE, progress=lambda message: None)
+        pdm.update(port, IMAGE, progress=lambda done, total: None)
         self.assertEqual(port.ops, [pdm.GET_INFO, pdm.BEGIN, pdm.WRITE, pdm.WRITE, pdm.WRITE, pdm.END])
         self.assertEqual(port.data, IMAGE)
 
     def test_partial_transfer_sends_no_end(self):
         port = SerialModel()
-        pdm.update(port, IMAGE, 2, progress=lambda message: None)
+        pdm.update(port, IMAGE, 2, progress=lambda done, total: None)
         self.assertEqual(port.ops, [pdm.BEGIN, pdm.WRITE, pdm.WRITE])
         self.assertEqual(len(port.data), 496)
 
     def test_bad_crc_does_not_retry(self):
         port = SerialModel(transfer_fault=True)
         with self.assertRaisesRegex(ValueError, "CRC"):
-            pdm.update(port, IMAGE, progress=lambda message: None)
+            pdm.update(port, IMAGE, progress=lambda done, total: None)
         self.assertEqual(port.ops, [pdm.BEGIN, pdm.WRITE])
 
     def test_wrong_target_is_rejected(self):
@@ -89,7 +89,7 @@ class TestClient(unittest.TestCase):
     def test_invalid_vectors_rejected_before_begin(self):
         port = SerialModel()
         with self.assertRaisesRegex(ValueError, "Vetores"):
-            pdm.update(port, bytes(len(IMAGE)), progress=lambda message: None)
+            pdm.update(port, bytes(len(IMAGE)), progress=lambda done, total: None)
         self.assertFalse(port.ops)
 
     def test_enter_bootloader(self):
