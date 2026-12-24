@@ -1,6 +1,8 @@
 #include "stm32f7xx.h"
 
+#include "boot_flash.h"
 #include "boot_receiver.h"
+#include "boot_update.h"
 
 #define HSI_HZ    16000000U
 #define UART_BAUD 115200U
@@ -71,9 +73,11 @@ int main(void)
     uint32_t now_ms = 0U;
     Boot_Receiver receiver;
     Boot_FrameView request;
+    Boot_Update update = {0};
     uint8_t response[BOOT_PROTOCOL_MIN_FRAME_SIZE + 29U];
 
     Outputs_HoldOff();
+    BootFlash_Init();
     BootReceiver_Init(&receiver);
     UART_Init();
 
@@ -100,6 +104,10 @@ int main(void)
             if (BootReceiver_PushByteTimed(&receiver, byte, now_ms, &request) == BOOT_RX_FRAME_READY)
             {
                 size_t length = BootProtocol_BuildInfoResponse(&request, response, sizeof(response));
+                if (length == 0U)
+                {
+                    length = BootUpdate_Respond(&update, &request, response, sizeof(response));
+                }
                 UART_Write(response, length);
             }
         }

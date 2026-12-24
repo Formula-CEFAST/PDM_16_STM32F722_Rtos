@@ -3,15 +3,24 @@
 
 #define BOOT_PROTOCOL_VERSION 1U
 #define BOOT_CMD_GET_INFO     0x01U
+#define BOOT_CMD_BEGIN_UPDATE 0x03U
+#define BOOT_CMD_WRITE_CHUNK  0x04U
+#define BOOT_CMD_END_UPDATE   0x05U
 
 /* ID do alvo no protocolo. Nao e o ID de silicio do MCU. */
 #define BOOT_TARGET_ID        0x0722U
+#define BOOT_METADATA_ADDRESS 0x0800C000U                /* Setor 3 */
 #define BOOT_APP_ADDRESS      0x08010000U                /* Setor 4 */
-#define BOOT_APP_CAPACITY     (0x08080000U - BOOT_APP_ADDRESS)
+#define BOOT_FLASH_END        0x08080000U
+#define BOOT_APP_CAPACITY     (BOOT_FLASH_END - BOOT_APP_ADDRESS)
+#define BOOT_PROGRAM_UNIT     8U
+#define BOOT_VECTOR_BYTES     480U
+#define BOOT_APP_MIN_SIZE     (BOOT_VECTOR_BYTES + 2U)
+#define BOOT_APP_RAM_END      0x20040000U
 
-/* 0.1.0: responde somente GET_INFO, sem acesso de escrita a flash. */
+/* 0.2.0: apaga, grava e confere a aplicacao. Ainda nao a inicia. */
 #define BOOT_VERSION_MAJOR    0U
-#define BOOT_VERSION_MINOR    1U
+#define BOOT_VERSION_MINOR    2U
 #define BOOT_VERSION_PATCH    0U
 
 #endif

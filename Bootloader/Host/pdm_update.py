@@ -13,6 +13,7 @@ HEADER = struct.Struct("<2sBBHH")
 GET_INFO, BEGIN, WRITE, END, RESET = 1, 3, 4, 5, 6
 TARGET_ID, APP_ADDRESS, CAPACITY = 0x0722, 0x08010000, 448 * 1024
 VECTOR_BYTES = 480
+ERASE_TIMEOUT = 30  # Apaga ate 5 setores antes de responder.
 CHUNK_SIZE = 248  # Largest multiple of 8 that fits after the 4-byte offset.
 
 
@@ -71,7 +72,7 @@ def update(port, data, interrupt_after=None, progress=print):
     checksum = zlib.crc32(data)
     confirmed = 0
     try:
-        reply = exchange(port, BEGIN, 2, struct.pack("<II", len(data), checksum), 1, 10)
+        reply = exchange(port, BEGIN, 2, struct.pack("<II", len(data), checksum), 1, ERASE_TIMEOUT)
         if reply[0] != 0:
             raise ValueError(f"BEGIN_UPDATE rejeitado, status {reply[0]}")
         sequence = 3
@@ -87,7 +88,7 @@ def update(port, data, interrupt_after=None, progress=print):
             if block == interrupt_after:
                 print("Interrupção de teste antes do END_UPDATE.")
                 return
-        status, actual = struct.unpack("<BI", exchange(port, END, sequence, b"", 5, 5))
+        status, actual = struct.unpack("<BI", exchange(port, END, sequence, b"", 5, 15))
         if status != 0 or actual != checksum:
             raise ValueError(f"END_UPDATE falhou, status {status}, CRC Flash 0x{actual:08X}")
     except (OSError, ValueError) as error:
