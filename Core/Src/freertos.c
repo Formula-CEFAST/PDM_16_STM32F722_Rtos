@@ -160,7 +160,7 @@ void MX_FREERTOS_Init(void) {
 void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN StartDefaultTask */
-	//ADC_Manager_Start();
+	ADC_Manager_Start();
 	OutputManager_Init();
 
 

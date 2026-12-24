@@ -29,7 +29,7 @@ extern "C" {
 #include "main.h"
 
 /* USER CODE BEGIN Includes */
-
+#include "adc.h"   /* tempo de conversao do ADC */
 /* USER CODE END Includes */
 
 extern TIM_HandleTypeDef htim2;
@@ -45,7 +45,23 @@ extern TIM_HandleTypeDef htim10;
 extern TIM_HandleTypeDef htim12;
 
 /* USER CODE BEGIN Private defines */
+/* Tempos dentro do periodo de PWM das saidas (10 ms, tick de 1 us).
+   Todas as saidas ligam em CNT = 0. */
+#define ADC_PWM_PERIOD_US     10000u
+#define ADC_SAMPLE_DELAY_US   450u    /* ADC1 dispara aqui, depois do sense assentar */
+#define ADC_SW_TRIG_PERIOD_US 250u    /* ADC2 (SW1..SW4) dispara a cada 250 us */
 
+/* Janela do scan do ADC1: nenhuma saida pode desligar dentro dela (+-20 us),
+   senao o ADC le valores errados (1023/2048). */
+#define ADC1_SCAN_US          ADC_CONVS_TIME_US(ADC1_CHANNEL_COUNT)
+#define ADC1_EDGE_MARGIN_US   20u
+#define ADC1_WIN_START_US     (ADC_SAMPLE_DELAY_US - ADC1_EDGE_MARGIN_US)
+#define ADC1_WIN_END_US       (ADC_SAMPLE_DELAY_US + ADC1_SCAN_US + ADC1_EDGE_MARGIN_US)
+
+/* Servos (20 ms): o pulso comeca 1000 us depois das saidas, longe do scan do ADC1 */
+#define SERVO_PERIOD_US       20000u
+#define SERVO_PHASE_US        1000u
+#define SERVO_MAX_PULSE_US    2200u
 /* USER CODE END Private defines */
 
 void MX_TIM2_Init(void);

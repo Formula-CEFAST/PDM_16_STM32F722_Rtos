@@ -19,3 +19,6 @@ Release/
 # OS files
 .DS_Store
 Thumbs.db
+
+# CMake / VS Code build
+build/

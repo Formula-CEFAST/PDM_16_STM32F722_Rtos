@@ -77,6 +77,7 @@ int main(void)
   /* USER CODE END 1 */
 
   /* MPU Configuration--------------------------------------------------------*/
+
   MPU_Config();
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -92,6 +93,9 @@ int main(void)
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
+  /* 3 wait states na flash: o CubeMX so deixa 2 a 64 MHz, mas com 3 o ADC fica bem mais estavel */
+  __HAL_FLASH_SET_LATENCY(FLASH_LATENCY_3);
+  while (__HAL_FLASH_GET_LATENCY() != FLASH_LATENCY_3) { }
 
   /* USER CODE END SysInit */
 

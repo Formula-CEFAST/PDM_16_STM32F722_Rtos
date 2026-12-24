@@ -24,6 +24,64 @@ static bool canSoftStartActive[MAX_INDICE_DRIVERS] = {false};
 
 // ================= INIT =================
 
+#if (SERVO_PERIOD_US != 2u * ADC_PWM_PERIOD_US)
+#error "Servo period must be 2x the output PWM period to stay phase-locked"
+#endif
+#if (SERVO_PHASE_US <= ADC1_WIN_END_US) || \
+    ((SERVO_PHASE_US + SERVO_MAX_PULSE_US) >= (ADC_PWM_PERIOD_US + ADC1_WIN_START_US))
+#error "SERVO_PHASE_US puts a servo edge inside the ADC1 scan window"
+#endif
+
+/* Reinicia todos os timers de PWM no mesmo instante: as saidas ligam juntas e os disparos
+   dos ADCs e os servos ficam sempre na mesma posicao do periodo. */
+static void AlignPwmTimers(void)
+{
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+
+    TIM3->CR1  &= ~TIM_CR1_CEN;
+    TIM12->CR1 &= ~TIM_CR1_CEN;
+    TIM8->CR1  &= ~TIM_CR1_CEN;
+    TIM2->CR1  &= ~TIM_CR1_CEN;
+    TIM4->CR1  &= ~TIM_CR1_CEN;
+
+    /* TIM8 dispara o ADC2 a cada 250 us */
+    TIM8->ARR   = ADC_SW_TRIG_PERIOD_US - 1u;
+
+    TIM3->EGR   = TIM_EGR_UG;
+    TIM12->EGR  = TIM_EGR_UG;
+    TIM8->EGR   = TIM_EGR_UG;
+    TIM2->EGR   = TIM_EGR_UG;
+    TIM4->EGR   = TIM_EGR_UG;
+
+    /* Disparos do ADC2 em 200, 450, 700 ... us de cada periodo */
+    TIM8->CNT   = ADC_SW_TRIG_PERIOD_US - (ADC_SAMPLE_DELAY_US % ADC_SW_TRIG_PERIOD_US);
+
+    /* Pulso dos servos comeca aos 1000 us */
+    TIM2->CNT   = SERVO_PERIOD_US - SERVO_PHASE_US;
+    TIM4->CNT   = SERVO_PERIOD_US - SERVO_PHASE_US;
+
+    TIM3->CR1  |= TIM_CR1_CEN;
+    TIM12->CR1 |= TIM_CR1_CEN;
+    TIM8->CR1  |= TIM_CR1_CEN;
+    TIM2->CR1  |= TIM_CR1_CEN;
+    TIM4->CR1  |= TIM_CR1_CEN;
+
+    __set_PRIMASK(primask);
+}
+
+/* Se a saida fosse desligar no meio do scan do ADC1, empurra o desligar para a borda
+   mais proxima da janela. 0 (desligada) fica 0. */
+static uint32_t ClampPwmOutsideAdcWindow(uint32_t pw)
+{
+    if ((pw > ADC1_WIN_START_US) && (pw < ADC1_WIN_END_US))
+    {
+        pw = (pw < ((ADC1_WIN_START_US + ADC1_WIN_END_US) / 2u))
+             ? ADC1_WIN_START_US : ADC1_WIN_END_US;
+    }
+    return pw;
+}
+
 void OutputManager_Init(void)
 {
 
@@ -38,6 +96,10 @@ void OutputManager_Init(void)
                               driver_CfgParam[i].TIM_Channel);
         }
     }
+    /* TIM3 CH4 dispara o ADC1; depois alinha todos os PWMs */
+    HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_4);
+    AlignPwmTimers();
+
     	Actuator_SelfCheck_Start(0);
 
 
@@ -204,7 +266,7 @@ void Outputs_Update(void)
         {
             __HAL_TIM_SET_COMPARE(driver_CfgParam[i].TIM_Handle,
                                   driver_CfgParam[i].TIM_Channel,
-                                  PW);
+                                  ClampPwmOutsideAdcWindow(PW));
         }
 
         if (i == 2u)
