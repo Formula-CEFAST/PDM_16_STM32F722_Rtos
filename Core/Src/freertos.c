@@ -31,7 +31,7 @@
 #include "servo.h"
 #include "adc_manager.h"
 #include "output_control.h"
-#include "boot_service.h"
+#include "Uart/uart_link.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -143,7 +143,7 @@ void MX_FREERTOS_Init(void) {
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
-  BootService_Init();
+  UartLink_Init();
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */

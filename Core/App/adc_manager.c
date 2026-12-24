@@ -514,3 +514,10 @@ static uint16_t ADC_MedianOfSorted(const uint16_t *s, uint8_t n)
         return s[n / 2u];
     return (uint16_t)(((uint32_t)s[n / 2u - 1u] + s[n / 2u] + 1u) / 2u);
 }
+
+void ADC_GetDiagnostics(uint8_t *shortToVbat, uint16_t *adc1Rejected, uint16_t *adc2Overruns)
+{
+    *shortToVbat  = adcSw.shortToVbat;
+    *adc1Rejected = (uint16_t)adcStats.vrefRejected;
+    *adc2Overruns = (uint16_t)adcSw.overruns;
+}
