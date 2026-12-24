@@ -71,6 +71,11 @@ static uint16_t ADC_MedianOfSorted(const uint16_t *s, uint8_t n);
 #define ADC_SW_TRIG_OFFSET_US  (ADC_SAMPLE_DELAY_US % ADC_SW_TRIG_PERIOD_US)  /* 200 */
 #define ADC_SW_SETTLE_US       ADC_SAMPLE_DELAY_US   /* espera do RC do sense */
 
+/* Diagnostico com a saida desligada (curto ao +12 V): o chip poe o sense no nivel
+   de falha (5..6.6 V, satura o ADC). Leitura valida 750 us depois de desligar (tDSTKON max). */
+#define ADC_SW_OFF_SETTLE_US   750u
+#define ADC_SW_SHORT_VBAT_MIN  3000u   /* contagens (~2.4 V no pino) */
+
 #if (ADC_PWM_PERIOD_US % ADC_SW_TRIG_PERIOD_US) != 0u
 #error "ADC_SW_TRIG_PERIOD_US tem de dividir ADC_PWM_PERIOD_US"
 #endif
@@ -95,21 +100,28 @@ typedef struct
     uint16_t lastCycle[ADC2_CHANNEL_COUNT];     /* mediana do ultimo periodo (0 = nao medido) */
     uint16_t filtered[ADC2_CHANNEL_COUNT];      /* mediana dos ultimos 3 periodos -> adcData  */
     uint8_t  validPerCycle[ADC2_CHANNEL_COUNT]; /* amostras validas no ultimo periodo         */
+    uint16_t offLevel[ADC2_CHANNEL_COUNT];      /* sense com a saida desligada (3 periodos)   */
+    uint8_t  offValidPerCycle[ADC2_CHANNEL_COUNT]; /* amostras OFF validas no ultimo periodo  */
+    uint8_t  shortToVbat;                       /* bit n = SWn+1 em curto ao +12 V            */
     uint32_t cycles;                            /* periodos de PWM fechados                   */
     uint32_t overruns;                          /* periodos perdidos (tarefa ocupada)         */
 } AdcSwState_t;
 
 volatile AdcSwState_t adcSw;
 
-/* Dois buffers: a interrupcao enche um e a tarefa processa o outro */
-static uint16_t adcSwCycleBuf[2][ADC2_CHANNEL_COUNT][ADC_SW_MAX_PER_CYCLE];
-static uint8_t  adcSwCycleN[2][ADC2_CHANNEL_COUNT];
+/* Dois buffers: a interrupcao enche um e a tarefa processa o outro.
+   [0] = amostras com a saida ligada, [1] = com a saida desligada */
+static uint16_t adcSwCycleBuf[2][2][ADC2_CHANNEL_COUNT][ADC_SW_MAX_PER_CYCLE];
+static uint8_t  adcSwCycleN[2][2][ADC2_CHANNEL_COUNT];
+#define SW_ON   0u
+#define SW_OFF  1u
 static volatile uint8_t adcSwFill = 0u;
 static volatile uint8_t adcSwPending = 0u;
 static uint16_t adcSwPrevTrig = 0xFFFFu;
 
-static uint16_t adcSwWin[ADC2_CHANNEL_COUNT][ADC_FILTER_WINDOW];
-static uint8_t  adcSwWinOk[ADC2_CHANNEL_COUNT][ADC_FILTER_WINDOW];
+/* Janela dos ultimos 3 periodos, para ON e OFF */
+static uint16_t adcSwWin[2][ADC2_CHANNEL_COUNT][ADC_FILTER_WINDOW];
+static uint8_t  adcSwWinOk[2][ADC2_CHANNEL_COUNT][ADC_FILTER_WINDOW];
 static uint8_t  adcSwWinPos = 0;
 
 #define ADC_SW_FLAG_CYCLE  0x0001u
@@ -308,8 +320,8 @@ void ADC_ProcessData(uint8_t muxState)
 
 /* ================= ADC2: SW1..SW4 ================= */
 
-/* Interrupcao de cada scan do ADC2 (a cada 250 us): guarda so as amostras
-   tiradas com a saida ligada e ja assentada. No inicio de um periodo novo, fecha o anterior. */
+/* Interrupcao de cada scan do ADC2 (a cada 250 us): separa as amostras com a saida ligada
+   (ja assentada) e com a saida desligada (para o curto ao +12 V). No inicio de um periodo novo, fecha o anterior. */
 static void ADC_SW_OnScan(void)
 {
     /* Em que momento do periodo de PWM este scan foi disparado */
@@ -329,12 +341,18 @@ static void ADC_SW_OnScan(void)
     {
         const uint32_t convStart = (uint32_t)trig + (uint32_t)ch * ADC_SW_CONV_TIME_US;
         const uint32_t convEnd   = convStart + ADC_SW_CONV_TIME_US;
+        const uint32_t ccr       = *adcSwCcr[ch];
+        uint8_t ph;
 
-        if ((convStart >= ADC_SW_SETTLE_US) && (convEnd <= *adcSwCcr[ch]) &&
-            (adcSwCycleN[f][ch] < ADC_SW_MAX_PER_CYCLE))
-        {
-            adcSwCycleBuf[f][ch][adcSwCycleN[f][ch]++] = adcSwBuffer[ch];
-        }
+        if ((convStart >= ADC_SW_SETTLE_US) && (convEnd <= ccr))
+            ph = SW_ON;
+        else if ((convStart >= ccr + ADC_SW_OFF_SETTLE_US) && (convEnd <= ADC_PWM_PERIOD_US))
+            ph = SW_OFF;
+        else
+            continue;   /* transicao: amostra nao vale */
+
+        if (adcSwCycleN[f][ph][ch] < ADC_SW_MAX_PER_CYCLE)
+            adcSwCycleBuf[f][ph][ch][adcSwCycleN[f][ph][ch]++] = adcSwBuffer[ch];
     }
 }
 
@@ -354,7 +372,10 @@ static void ADC_SW_EndCycleIsr(void)
     }
 
     for (uint8_t ch = 0; ch < ADC2_CHANNEL_COUNT; ch++)
-        adcSwCycleN[adcSwFill][ch] = 0u;
+    {
+        adcSwCycleN[adcSwFill][SW_ON][ch]  = 0u;
+        adcSwCycleN[adcSwFill][SW_OFF][ch] = 0u;
+    }
 }
 
 /* Tarefa que espera o aviso de fim de periodo e processa o buffer pronto. */
@@ -372,44 +393,62 @@ static void ADC_SW_Task(void *argument)
     }
 }
 
-/* Faz a mediana das amostras do periodo de cada SW e depois a mediana dos ultimos 3 periodos.
-   Periodo sem amostra valida (duty muito baixo) fica 0 e nao entra na janela. */
+/* Mediana das amostras de um periodo; guarda-a na janela (so conta se houve amostras). */
+static uint16_t ADC_SW_PeriodValue(uint8_t buf, uint8_t ph, uint8_t ch)
+{
+    uint16_t *const s = adcSwCycleBuf[buf][ph][ch];
+    const uint8_t n = adcSwCycleN[buf][ph][ch];
+
+    ADC_SortU16(s, n);
+    const uint16_t value = ADC_MedianOfSorted(s, n);
+
+    adcSwWin[ph][ch][adcSwWinPos]   = value;
+    adcSwWinOk[ph][ch][adcSwWinPos] = (n > 0u) ? 1u : 0u;
+    return value;
+}
+
+/* Mediana dos ultimos 3 periodos que tiveram amostras (0 se nenhum teve). */
+static uint16_t ADC_SW_WindowValue(uint8_t ph, uint8_t ch)
+{
+    uint16_t sorted[ADC_FILTER_WINDOW];
+    uint8_t  k = 0;
+    for (uint8_t i = 0; i < ADC_FILTER_WINDOW; i++)
+    {
+        if (adcSwWinOk[ph][ch][i])
+            sorted[k++] = adcSwWin[ph][ch][i];
+    }
+    ADC_SortU16(sorted, k);
+    return ADC_MedianOfSorted(sorted, k);
+}
+
+/* Fecha um periodo: corrente (saida ligada) e nivel com a saida desligada de cada SW,
+   filtrados pelos ultimos 3 periodos. Nivel OFF alto = curto ao +12 V. */
 static void ADC_SW_CloseCycle(uint8_t buf)
 {
     adcSw.cycles++;
 
     for (uint8_t ch = 0; ch < ADC2_CHANNEL_COUNT; ch++)
     {
-        uint16_t *const s = adcSwCycleBuf[buf][ch];
-        const uint8_t n = adcSwCycleN[buf][ch];
-
-        ADC_SortU16(s, n);
-        const uint16_t value = ADC_MedianOfSorted(s, n);
-
-        adcSw.validPerCycle[ch] = n;
-        adcSw.lastCycle[ch] = value;
-        adcSwWin[ch][adcSwWinPos]   = value;
-        adcSwWinOk[ch][adcSwWinPos] = (n > 0u) ? 1u : 0u;
+        adcSw.lastCycle[ch]        = ADC_SW_PeriodValue(buf, SW_ON, ch);
+        adcSw.validPerCycle[ch]    = adcSwCycleN[buf][SW_ON][ch];
+        (void)ADC_SW_PeriodValue(buf, SW_OFF, ch);
+        adcSw.offValidPerCycle[ch] = adcSwCycleN[buf][SW_OFF][ch];
     }
     if (++adcSwWinPos >= ADC_FILTER_WINDOW)
         adcSwWinPos = 0;
 
+    uint8_t shorts = 0u;
     for (uint8_t ch = 0; ch < ADC2_CHANNEL_COUNT; ch++)
     {
-        uint16_t sorted[ADC_FILTER_WINDOW];
-        uint8_t  k = 0;
-        for (uint8_t i = 0; i < ADC_FILTER_WINDOW; i++)
-        {
-            if (adcSwWinOk[ch][i])
-                sorted[k++] = adcSwWin[ch][i];
-        }
-        ADC_SortU16(sorted, k);
-        adcSw.filtered[ch] = ADC_MedianOfSorted(sorted, k);
+        adcSw.filtered[ch] = ADC_SW_WindowValue(SW_ON, ch);
+        adcSw.offLevel[ch] = ADC_SW_WindowValue(SW_OFF, ch);
+        if (adcSw.offLevel[ch] >= ADC_SW_SHORT_VBAT_MIN)
+            shorts |= (uint8_t)(1u << ch);
     }
+    adcSw.shortToVbat = shorts;
 
     ADC_SW_Publish();
 }
-
 /* Copia o SW1..SW4 filtrado para o campo do adcData que corresponde ao estado do mux. */
 static void ADC_SW_Publish(void)
 {
