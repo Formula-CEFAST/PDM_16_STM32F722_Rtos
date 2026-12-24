@@ -54,10 +54,16 @@ void MX_GPIO_Init(void)
   __HAL_RCC_GPIOD_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOB, BUCK_2_Pin|AlwaysOn_Pin, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(BUCK_2_GPIO_Port, BUCK_2_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_9|SEL0_Pin|AlwaysOnC11_Pin|Alternator_Relay_Pin, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(AlwaysOn_GPIO_Port, AlwaysOn_Pin, GPIO_PIN_SET);
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_9|SEL0_Pin|AlwaysOnC11_Pin, GPIO_PIN_SET);
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(Alternator_Relay_GPIO_Port, Alternator_Relay_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOA, AlwaysOnA8_Pin|AlwaysOnA9_Pin|AlwaysOnA10_Pin|SEL1_Pin, GPIO_PIN_SET);
@@ -98,12 +104,19 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(AlwaysOn_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : PC9 AlwaysOnC11_Pin Alternator_Relay_Pin */
-  GPIO_InitStruct.Pin = GPIO_PIN_9|AlwaysOnC11_Pin|Alternator_Relay_Pin;
+  /*Configure GPIO pins : PC9 AlwaysOnC11_Pin */
+  GPIO_InitStruct.Pin = GPIO_PIN_9|AlwaysOnC11_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : Alternator_Relay_Pin */
+  GPIO_InitStruct.Pin = Alternator_Relay_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_PULLDOWN;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(Alternator_Relay_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pins : AlwaysOnA8_Pin AlwaysOnA9_Pin AlwaysOnA10_Pin */
   GPIO_InitStruct.Pin = AlwaysOnA8_Pin|AlwaysOnA9_Pin|AlwaysOnA10_Pin;

@@ -73,6 +73,10 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
+  /* A aplicacao fica em 0x08010000, depois do bootloader */
+  extern const uint32_t g_pfnVectors[];
+  SCB->VTOR = (uint32_t)g_pfnVectors;
+  __DSB();
 
   /* USER CODE END 1 */
 

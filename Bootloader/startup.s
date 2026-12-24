@@ -63,4 +63,18 @@ Default_Handler:
     .thumb_set NMI_Handler, Default_Handler
 
 
+    .section .text.Boot_StartApplication,"ax",%progbits
+    .global Boot_StartApplication
+    .thumb_func
+Boot_StartApplication:
+    movs r2, #0
+    msr control, r2
+    msr basepri, r2
+    msr faultmask, r2
+    msr msp, r0
+    dsb
+    isb
+    cpsie i
+    bx r1
+
     .section .note.GNU-stack,"",%progbits

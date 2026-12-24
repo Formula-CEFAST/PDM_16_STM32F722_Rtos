@@ -42,7 +42,7 @@ def identify(port, wait_seconds=0):
     while True:
         port.reset_input_buffer()
         try:
-            payload = exchange(port, GET_INFO, 1, b"", 29, 0.6)
+            payload = exchange(port, GET_INFO, 1, b"", 29, 0.1 if wait_seconds else 0.6)
             break
         except TimeoutError:
             if time.monotonic() >= deadline:

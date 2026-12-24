@@ -1,6 +1,7 @@
 #include "stm32f7xx.h"
 
 #include "boot_flash.h"
+#include "boot_platform.h"
 #include "boot_receiver.h"
 #include "boot_update.h"
 
@@ -68,6 +69,24 @@ static void UART_Write(const uint8_t *data, size_t length)
     }
 }
 
+static size_t HandleReset(const Boot_FrameView *request, uint8_t *response,
+                          size_t capacity, bool *reset_after_ack)
+{
+    uint8_t payload[2] = {BOOT_INVALID_ARGUMENT, 0xFFU};
+    if (request->payload_length == 1U)
+    {
+        payload[1] = request->payload[0];
+        if (payload[1] <= 1U)
+        {
+            *reset_after_ack = BootPlatform_PrepareReset(payload[1]);
+            payload[0] = *reset_after_ack ? BOOT_OK : BOOT_FLASH_ERROR;
+        }
+    }
+    return BootProtocol_BuildFrame(BOOT_CMD_RESET | BOOT_PROTOCOL_RESPONSE_FLAG,
+                                   request->sequence, payload, sizeof(payload),
+                                   response, capacity);
+}
+
 int main(void)
 {
     uint32_t now_ms = 0U;
@@ -78,6 +97,9 @@ int main(void)
 
     Outputs_HoldOff();
     BootFlash_Init();
+    Boot_AppVectors vectors;
+    bool stay = BootPlatform_ConsumeRequest();
+    stay = !BootUpdate_ValidateInstalled(&vectors) || stay;
     BootReceiver_Init(&receiver);
     UART_Init();
 
@@ -86,6 +108,10 @@ int main(void)
         if ((SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) != 0U)
         {
             ++now_ms;
+        }
+        if (!stay && now_ms >= BOOT_WINDOW_MS)
+        {
+            BootPlatform_Jump(vectors);
         }
 
         uint32_t status = UART4->ISR;
@@ -104,11 +130,23 @@ int main(void)
             if (BootReceiver_PushByteTimed(&receiver, byte, now_ms, &request) == BOOT_RX_FRAME_READY)
             {
                 size_t length = BootProtocol_BuildInfoResponse(&request, response, sizeof(response));
-                if (length == 0U)
+                bool reset_after_ack = false;
+                if (request.command == BOOT_CMD_RESET)
+                {
+                    length = HandleReset(&request, response, sizeof(response), &reset_after_ack);
+                }
+                else if (length == 0U)
                 {
                     length = BootUpdate_Respond(&update, &request, response, sizeof(response));
                 }
+                /* Qualquer comando valido segura o bootloader ate o proximo reset. */
+                stay = stay || length != 0U;
                 UART_Write(response, length);
+                if (reset_after_ack)
+                {
+                    while ((UART4->ISR & USART_ISR_TC) == 0U) {}
+                    NVIC_SystemReset();
+                }
             }
         }
     }

@@ -22,6 +22,7 @@ add_executable(PdmBoot_F722
     boot_info.c
     boot_update.c
     boot_flash_stm32f7.c
+    boot_platform.c
     ${protocol}/boot_crc.c
     ${protocol}/boot_frame.c
     ${protocol}/boot_receiver.c)

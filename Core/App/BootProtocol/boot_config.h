@@ -6,6 +6,7 @@
 #define BOOT_CMD_BEGIN_UPDATE 0x03U
 #define BOOT_CMD_WRITE_CHUNK  0x04U
 #define BOOT_CMD_END_UPDATE   0x05U
+#define BOOT_CMD_RESET        0x06U
 
 /* ID do alvo no protocolo. Nao e o ID de silicio do MCU. */
 #define BOOT_TARGET_ID        0x0722U
@@ -17,10 +18,12 @@
 #define BOOT_VECTOR_BYTES     480U
 #define BOOT_APP_MIN_SIZE     (BOOT_VECTOR_BYTES + 2U)
 #define BOOT_APP_RAM_END      0x20040000U
+#define BOOT_WINDOW_MS        500U
+#define BOOT_REQUEST_MARKER   0x32324650U                /* "PF22" */
 
-/* 0.2.0: apaga, grava e confere a aplicacao. Ainda nao a inicia. */
+/* 0.3.0: apaga, grava, confere e inicia a aplicacao. */
 #define BOOT_VERSION_MAJOR    0U
-#define BOOT_VERSION_MINOR    2U
+#define BOOT_VERSION_MINOR    3U
 #define BOOT_VERSION_PATCH    0U
 
 #endif
