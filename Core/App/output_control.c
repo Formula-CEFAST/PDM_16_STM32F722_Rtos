@@ -184,8 +184,8 @@ static uint8_t CanSoftStartPercent(uint8_t ch, driver_CfgType *driver, uint8_t c
 
     if (elapsed_ticks >= ramp_ticks)
     {
+        /* Rampa terminada: fica em 100% ate a CAN desligar a saida. */
         driver->current_duty = 100u;
-        canSoftStartActive[ch] = false;
         return 100u;
     }
 
@@ -213,6 +213,9 @@ uint16_t GetOutputPWM(uint8_t ch)
     {
         return (uint16_t)GetCanSoftStartPwm(&driver_CfgParam[ch], canOutStatus[ch]);
     }
+
+    // CAN desligada: a proxima vez que ela ligar a saida faz a rampa de novo
+    canSoftStartActive[ch] = false;
 
     // If CAN is off, use generic PWM if in that mode
     if (outputMode[ch] == OUTPUT_MODE_GENERIC_PWM)
