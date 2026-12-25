@@ -39,7 +39,13 @@ void CAN_Manager_Init(void)
 	          /* Filter configuration Error */
 	          Error_Handler();
 	        }
-	  HAL_CAN_Start(&hcan1);
+	  /* O HAL desiste apos 10 ms se o barramento nao estiver livre. Sem repetir, a PDM
+	     ficaria sem CAN ate o proximo reset. Os filtros continuam configurados. */
+	  while (HAL_CAN_Start(&hcan1) != HAL_OK)
+	  {
+	    osDelay(100);
+	    HAL_CAN_Init(&hcan1);
+	  }
 	 HAL_CAN_ActivateNotification(&hcan1, CAN_IT_RX_FIFO0_MSG_PENDING);
 
 }
