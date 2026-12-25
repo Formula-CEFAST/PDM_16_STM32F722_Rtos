@@ -86,6 +86,25 @@ Se as condições forem verdadeiras, a saída usa o `on_duty`. Senão, usa o dut
 `output_logic.c` avalia as condições, e o `output_control.c` leva o resultado para `canOutStatus`
 (lógica) e `genericPWMDuty` (duty). Se a CAN parar, vale o último valor.
 
+### Configuração gravada na Flash
+
+O `pdm_config.c` é só o padrão. Ao ligar, a PDM usa a última configuração válida do setor 2 da Flash
+(`config_store.c`). O setor guarda 9 gravações antes de ser apagado, então uma queda de energia durante
+a gravação mantém a anterior. Se ela cair durante o apagamento, a PDM volta ao padrão. Atualizar o
+firmware não mexe nesse setor.
+
+Mudou um campo de `PdmConfig`? Aumente `CONFIG_VERSION`: as configurações já gravadas são ignoradas e a
+PDM volta ao padrão. Mude junto o `electron/pdm/config.ts` do Pitwall.
+
+| Comando | Pedido | Resposta |
+| --- | --- | --- |
+| `0x13` ler | posição (u16) | estado, versão, tamanho (u16), CRC32 da configuração, até 240 bytes |
+| `0x14` enviar parte | posição (u16), dados | estado. Fica só na RAM |
+| `0x15` gravar | versão, tamanho (u16), CRC32 | estado, item errado (`CONFIG_CHECK_` em `pdm_config.h`) |
+
+Estados: 0 = certo, 2 = inválido, 4 = erro na Flash, 5 = CRC errado, 9 = recusado porque há saída ligada.
+Gravar para o processador por até 0,2 s, por isso a PDM só aceita com as saídas desligadas.
+
 ## Lista de mensagens CAN
 
 Comando `0x12`, com 1 byte: a posição inicial. A resposta `0x92` traz até 14 IDs. Repita com a

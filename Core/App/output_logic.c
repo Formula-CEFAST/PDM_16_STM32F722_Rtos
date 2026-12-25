@@ -7,7 +7,7 @@
 
 #include "output_logic.h"
 #include <math.h>
-#include <stddef.h>
+#include <string.h>
 
 static volatile int32_t rawValue[CONFIG_MAX_INPUTS];
 static volatile bool received[CONFIG_MAX_INPUTS];
@@ -35,6 +35,13 @@ void OutputLogic_OnFrame(uint32_t id, const uint8_t *data, uint8_t length)
         }
         received[i] = true;
     }
+}
+
+void OutputLogic_Reset(void)
+{
+    for (uint32_t i = 0u; i < CONFIG_MAX_INPUTS; ++i)
+        received[i] = false;
+    memset(conditionOn, 0, sizeof(conditionOn));
 }
 
 bool OutputLogic_GetInput(uint8_t input, float *value)

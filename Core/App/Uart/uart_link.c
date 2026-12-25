@@ -13,6 +13,7 @@
 #include "telemetry.h"
 #include "output_test.h"
 #include "can_list.h"
+#include "config_link.h"
 #include "main.h"
 #include "cmsis_os.h"
 #include "FreeRTOS.h"
@@ -20,8 +21,8 @@
 #include "BootProtocol/boot_config.h"
 #include "BootProtocol/boot_receiver.h"
 
-#define RX_RING_SIZE  128u
-#define TX_FRAME_SIZE (BOOT_PROTOCOL_MIN_FRAME_SIZE + CAN_LIST_MAX_PAYLOAD)   /* o maior quadro */
+#define RX_RING_SIZE  512u             /* o maior quadro chega inteiro antes de a tarefa acordar */
+#define TX_FRAME_SIZE (BOOT_PROTOCOL_MIN_FRAME_SIZE + BOOT_PROTOCOL_MAX_PAYLOAD)
 
 static volatile uint8_t rxRing[RX_RING_SIZE];   /* escrito pelo DMA, em circulo */
 static uint32_t rxTail;                         /* proxima posicao a ler */
@@ -130,6 +131,12 @@ static void LinkTask(void *argument)
                 OutputTest_OnRequest(&request);
             else if (request.command == CAN_LIST_COMMAND)
                 CanList_OnRequest(&request);
+            else if (request.command == CONFIG_READ_COMMAND)
+                ConfigLink_OnRead(&request);
+            else if (request.command == CONFIG_WRITE_COMMAND)
+                ConfigLink_OnWrite(&request);
+            else if (request.command == CONFIG_SAVE_COMMAND)
+                ConfigLink_OnSave(&request);
             else if (request.command == BOOT_CMD_RESET)
                 BootService_OnResetRequest(&request);
         }

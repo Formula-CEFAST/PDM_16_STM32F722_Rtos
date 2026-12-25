@@ -9,6 +9,7 @@
 #include <string.h>
 
 #define NONE { .input = CONFIG_NO_INPUT }
+#define COND(in, cmp, on, off) { .input = (in), .compare = (cmp), .on_value = (on), .off_value = (off) }
 
 static PdmConfig defaults;
 
@@ -95,8 +96,8 @@ static void Conditions(void)
     pdmConfig.inputs[20] = (Config_CanInput){ .id = 100u, .type = CAN_S16, .scale = 0.1f };
     pdmConfig.inputs[21] = (Config_CanInput){ .id = 101u, .type = CAN_U16, .scale = 1.0f };
 
-    const Config_Condition hot = { 20u, COMPARE_ABOVE, 90.0f, 85.0f };
-    const Config_Condition run = { 21u, COMPARE_ABOVE, 300.0f, 300.0f };
+    const Config_Condition hot = COND(20u, COMPARE_ABOVE, 90.0f, 85.0f);
+    const Config_Condition run = COND(21u, COMPARE_ABOVE, 300.0f, 300.0f);
 
     SetConditions(false, hot, none);
     assert(!OutputLogic_IsOn(OUT_PC8));                      /* mensagem nunca chegou */
@@ -109,12 +110,12 @@ static void Conditions(void)
     assert(!Pc8(100u, 880));                                 /* entre 85 e 90: nao religa */
     assert(!Pc8(100u, -100));
 
-    SetConditions(false, (Config_Condition){ 20u, COMPARE_BELOW, 10.0f, 15.0f }, none);
+    SetConditions(false, (Config_Condition)COND(20u, COMPARE_BELOW, 10.0f, 15.0f), none);
     assert(Pc8(100u, -50) && Pc8(100u, 149) && !Pc8(100u, 151) && !Pc8(100u, 120));
 
-    SetConditions(false, (Config_Condition){ 20u, COMPARE_EQUAL, 12.3f, 0.0f }, none);
+    SetConditions(false, (Config_Condition)COND(20u, COMPARE_EQUAL, 12.3f, 0.0f), none);
     assert(Pc8(100u, 123) && !Pc8(100u, 124) && !Pc8(100u, 122));
-    SetConditions(false, (Config_Condition){ 20u, COMPARE_DIFFERENT, 12.3f, 0.0f }, none);
+    SetConditions(false, (Config_Condition)COND(20u, COMPARE_DIFFERENT, 12.3f, 0.0f), none);
     assert(!Pc8(100u, 123) && Pc8(100u, 124));
 
     SetConditions(false, hot, run);                          /* E: a rotacao nunca chegou */

@@ -6,6 +6,7 @@
  */
 
 #include "pdm_config.h"
+#include <math.h>
 
 enum
 {
@@ -22,41 +23,125 @@ PdmConfig pdmConfig =
 {
     .inputs =
     {
-        [IN_PWM1]        = { .id = 1553u, .type = CAN_U8,  .byte = 0u, .scale = 1.0f },
-        [IN_PWM2]        = { .id = 1553u, .type = CAN_U8,  .byte = 1u, .scale = 1.0f },
-        [IN_PWM3]        = { .id = 1553u, .type = CAN_U8,  .byte = 2u, .scale = 1.0f },
-        [IN_PWM4]        = { .id = 1553u, .type = CAN_U8,  .byte = 3u, .scale = 1.0f },
-        [IN_PWM5]        = { .id = 1553u, .type = CAN_U8,  .byte = 4u, .scale = 1.0f },
-        [IN_PWM6]        = { .id = 1553u, .type = CAN_U8,  .byte = 5u, .scale = 1.0f },
-        [IN_CANOUT_PC7]  = { .id = 1572u, .type = CAN_BIT, .byte = 2u, .bit = 2u, .scale = 1.0f },
-        [IN_CANOUT_PC6]  = { .id = 1572u, .type = CAN_BIT, .byte = 2u, .bit = 3u, .scale = 1.0f },
-        [IN_CANOUT_PB14] = { .id = 1572u, .type = CAN_BIT, .byte = 2u, .bit = 4u, .scale = 1.0f },
-        [IN_CANOUT_PC8]  = { .id = 1572u, .type = CAN_BIT, .byte = 2u, .bit = 5u, .scale = 1.0f },
-        [IN_ALTERNATOR]  = { .id = 1574u, .type = CAN_U8,  .byte = 5u, .scale = 1.0f },
-        [IN_RPM]         = { .id = 1520u, .type = CAN_U16, .byte = 6u, .scale = 1.0f },
+        [IN_PWM1]        = { .name = "Generic PWM 1 (servos)",
+                             .id = 1553u, .type = CAN_U8,  .byte = 0u, .scale = 1.0f },
+        [IN_PWM2]        = { .name = "Generic PWM 2 (ESC)",
+                             .id = 1553u, .type = CAN_U8,  .byte = 1u, .scale = 1.0f },
+        [IN_PWM3]        = { .name = "Generic PWM 3",
+                             .id = 1553u, .type = CAN_U8,  .byte = 2u, .scale = 1.0f },
+        [IN_PWM4]        = { .name = "Generic PWM 4",
+                             .id = 1553u, .type = CAN_U8,  .byte = 3u, .scale = 1.0f },
+        [IN_PWM5]        = { .name = "Generic PWM 5",
+                             .id = 1553u, .type = CAN_U8,  .byte = 4u, .scale = 1.0f },
+        [IN_PWM6]        = { .name = "Generic PWM 6",
+                             .id = 1553u, .type = CAN_U8,  .byte = 5u, .scale = 1.0f },
+        [IN_CANOUT_PC7]  = { .name = "CAN output, bit 2",
+                             .id = 1572u, .type = CAN_BIT, .byte = 2u, .bit = 2u, .scale = 1.0f },
+        [IN_CANOUT_PC6]  = { .name = "CAN output, bit 3",
+                             .id = 1572u, .type = CAN_BIT, .byte = 2u, .bit = 3u, .scale = 1.0f },
+        [IN_CANOUT_PB14] = { .name = "CAN output, bit 4",
+                             .id = 1572u, .type = CAN_BIT, .byte = 2u, .bit = 4u, .scale = 1.0f },
+        [IN_CANOUT_PC8]  = { .name = "CAN output, bit 5",
+                             .id = 1572u, .type = CAN_BIT, .byte = 2u, .bit = 5u, .scale = 1.0f },
+        [IN_ALTERNATOR]  = { .name = "Duty do alternador",
+                             .id = 1574u, .type = CAN_U8,  .byte = 5u, .scale = 1.0f },
+        [IN_RPM]         = { .name = "Rotação",
+                             .id = 1520u, .type = CAN_U16, .byte = 6u, .scale = 1.0f },
         /* A ECU envia decimos de grau F; aqui vira grau C. */
-        [IN_COOLANT]     = { .id = 1522u, .type = CAN_S16, .byte = 6u,
+        [IN_COOLANT]     = { .name = "Temperatura da água",
+                             .id = 1522u, .type = CAN_S16, .byte = 6u,
                              .scale = 0.1f * 5.0f / 9.0f, .offset = -32.0f * 5.0f / 9.0f },
-        [IN_BATTERY]     = { .id = 1523u, .type = CAN_S16, .byte = 2u, .scale = 0.1f },
+        [IN_BATTERY]     = { .name = "Tensão da bateria",
+                             .id = 1523u, .type = CAN_S16, .byte = 2u, .scale = 0.1f },
     },
     .outputs =
     {
-        [OUT_PC7]  = { .conditions = BIT_ON(IN_CANOUT_PC7), .on_duty = 100u, .duty_input = IN_PWM3,
+        [OUT_PC7]  = { .name = "HighCurrent_1",
+                             .conditions = BIT_ON(IN_CANOUT_PC7), .on_duty = 100u, .duty_input = IN_PWM3,
                        .soft_start = false, .max_current = 20.0f, .retry_delay_ms = 1000u,
                        .max_retry = 15u, .max_time_overcurrent = 20u },
-        [OUT_PC6]  = { .conditions = BIT_ON(IN_CANOUT_PC6), .on_duty = 100u, .duty_input = IN_PWM4,
+        [OUT_PC6]  = { .name = "MediumCurrent_2",
+                             .conditions = BIT_ON(IN_CANOUT_PC6), .on_duty = 100u, .duty_input = IN_PWM4,
                        .soft_start = true, .max_current = 6.0f, .retry_delay_ms = 0u,
                        .max_retry = 15u, .max_time_overcurrent = 20u },
-        [OUT_PB14] = { .conditions = BIT_ON(IN_CANOUT_PB14), .on_duty = 100u, .duty_input = IN_PWM5,
+        [OUT_PB14] = { .name = "BUCK_1",
+                             .conditions = BIT_ON(IN_CANOUT_PB14), .on_duty = 100u, .duty_input = IN_PWM5,
                        .soft_start = true, .max_current = 20.0f, .retry_delay_ms = 1000u,
                        .max_retry = 15u, .max_time_overcurrent = 20u },
-        [OUT_PC8]  = { .conditions = BIT_ON(IN_CANOUT_PC8), .on_duty = 100u, .duty_input = IN_PWM6,
+        [OUT_PC8]  = { .name = "HighCurrent_2",
+                             .conditions = BIT_ON(IN_CANOUT_PC8), .on_duty = 100u, .duty_input = IN_PWM6,
                        .soft_start = true, .max_current = 10.0f, .retry_delay_ms = 1000u,
                        .max_retry = 15u, .max_time_overcurrent = 20u },
         /* Rele: so liga e desliga. */
-        [OUT_ALTERNATOR] = { .conditions = ONLY_IF(.input = IN_ALTERNATOR, .compare = COMPARE_ABOVE),
+        [OUT_ALTERNATOR] = { .name = "Relé do alternador",
+                             .conditions = ONLY_IF(.input = IN_ALTERNATOR, .compare = COMPARE_ABOVE),
                              .on_duty = 100u, .duty_input = CONFIG_NO_INPUT },
     },
     .servo_input = IN_PWM1,
     .esc_input = IN_PWM2,
 };
+
+static bool InputExists(const PdmConfig *config, uint8_t input)
+{
+    return input < CONFIG_MAX_INPUTS && config->inputs[input].type != CAN_UNUSED;
+}
+
+static bool InputIsValid(const Config_CanInput *input)
+{
+    if (input->type == CAN_UNUSED)
+        return true;
+    const uint32_t size = (input->type == CAN_U16 || input->type == CAN_S16) ? 2u : 1u;
+    const uint32_t maxId = ((input->id & CONFIG_EXTENDED_ID) != 0u) ? 0x1FFFFFFFu : 0x7FFu;
+
+    return input->type <= CAN_S16 && (input->id & ~CONFIG_EXTENDED_ID) <= maxId &&
+           input->byte + size <= 8u && input->bit < 8u &&
+           isfinite(input->scale) && input->scale != 0.0f && isfinite(input->offset);
+}
+
+static bool ConditionIsValid(const PdmConfig *config, const Config_Condition *condition)
+{
+    if (condition->input == CONFIG_NO_INPUT)
+        return true;
+    if (!InputExists(config, condition->input) || condition->compare > COMPARE_DIFFERENT ||
+        !isfinite(condition->on_value) || !isfinite(condition->off_value))
+        return false;
+    if (condition->compare == COMPARE_ABOVE)
+        return condition->off_value <= condition->on_value;
+    if (condition->compare == COMPARE_BELOW)
+        return condition->off_value >= condition->on_value;
+    return true;
+}
+
+static bool OutputIsValid(const PdmConfig *config, uint32_t index)
+{
+    const Config_Output *output = &config->outputs[index];
+
+    for (uint32_t i = 0u; i < CONFIG_MAX_CONDITIONS; ++i)
+    {
+        if (!ConditionIsValid(config, &output->conditions[i]))
+            return false;
+    }
+    /* O rele so liga e desliga. */
+    const bool dutyOk = output->duty_input == CONFIG_NO_INPUT ||
+                        (index != OUT_ALTERNATOR && InputExists(config, output->duty_input));
+    return dutyOk && output->any <= 1u && output->soft_start <= 1u && output->on_duty <= 100u &&
+           isfinite(output->max_current) && output->max_current >= 0.0f;
+}
+
+uint8_t PdmConfig_Check(const PdmConfig *config)
+{
+    for (uint32_t i = 0u; i < CONFIG_MAX_INPUTS; ++i)
+    {
+        if (!InputIsValid(&config->inputs[i]))
+            return (uint8_t)(CONFIG_CHECK_INPUT + i);
+    }
+    for (uint32_t i = 0u; i < OUT_COUNT; ++i)
+    {
+        if (!OutputIsValid(config, i))
+            return (uint8_t)(CONFIG_CHECK_OUTPUT + i);
+    }
+    if ((config->servo_input != CONFIG_NO_INPUT && !InputExists(config, config->servo_input)) ||
+        (config->esc_input != CONFIG_NO_INPUT && !InputExists(config, config->esc_input)))
+        return CONFIG_CHECK_SERVO;
+    return CONFIG_CHECK_OK;
+}

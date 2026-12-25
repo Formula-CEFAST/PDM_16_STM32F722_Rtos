@@ -10,6 +10,7 @@
 
 #include "app_data.h"
 #include "driver_cfg.h"
+#include "pdm_config.h"
 // ===== FUNCTIONS =====
 
 void OutputManager_Init(void);
@@ -17,6 +18,9 @@ void OutputTask(void *argument);
 
 // Optional helpers
 void Outputs_Update(void);
+/* Troca a configuracao em uso. Depois da partida, so com as saidas desligadas. */
+void Outputs_ApplyConfig(const PdmConfig *newConfig);
+
 uint16_t GetOutputPWM(uint8_t ch);
 bool Actuator_SelfCheck_Start(uint8_t idx);
 void Actuator_SelfCheck_Service(void);

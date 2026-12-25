@@ -6,6 +6,9 @@
 /* Chame na interrupcao da CAN, para toda mensagem recebida. */
 void OutputLogic_OnFrame(uint32_t id, const uint8_t *data, uint8_t length);
 
+/* Esquece os valores recebidos. Chame ao trocar pdmConfig. */
+void OutputLogic_Reset(void);
+
 /* false se a mensagem nunca chegou. Se a CAN parar, vale o ultimo valor. */
 bool OutputLogic_GetInput(uint8_t input, float *value);
 

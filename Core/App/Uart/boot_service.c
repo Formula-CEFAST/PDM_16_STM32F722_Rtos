@@ -23,7 +23,7 @@
 #define STATUS_OUTPUT_ACTIVE    9u
 
 /* Olha o comando recebido e tambem o que os timers e pinos estao fazendo. */
-static bool AnyOutputActive(void)
+bool BootService_AnyOutputActive(void)
 {
     for (uint8_t i = 0u; i < 8u; ++i)
     {
@@ -81,7 +81,7 @@ void BootService_OnResetRequest(const Boot_FrameView *request)
     /* Com as tarefas paradas, nenhuma saida liga entre a checagem e o reset. */
     vTaskSuspendAll();
     uint8_t status = STATUS_OUTPUT_ACTIVE;
-    if (!AnyOutputActive())
+    if (!BootService_AnyOutputActive())
         status = RequestBootloader() ? STATUS_OK : STATUS_FLASH_ERROR;
     SendResponse(request, status, mode);
     if (status == STATUS_OK)

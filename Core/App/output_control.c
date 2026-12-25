@@ -10,6 +10,7 @@
 #include "output_control.h"
 #include "Uart/output_test.h"
 #include "output_logic.h"
+#include "config_store.h"
 
 
 // ===== PWM LIMIT =====
@@ -96,9 +97,13 @@ static const struct { uint8_t channel; uint8_t driver; } outputMap[OUT_COUNT] =
 };
 static uint8_t onDuty[MAX_INDICE_DRIVERS];             /* por channel */
 
-/* Leva a configuracao para driver_CfgParam. */
-static void ApplyConfig(void)
+void Outputs_ApplyConfig(const PdmConfig *newConfig)
 {
+    taskENTER_CRITICAL();              /* a interrupcao da CAN le pdmConfig */
+    pdmConfig = *newConfig;
+    OutputLogic_Reset();
+    taskEXIT_CRITICAL();
+
     for (uint32_t i = 0u; i < OUT_COUNT; ++i)
     {
         const Config_Output *config = &pdmConfig.outputs[i];
@@ -140,7 +145,10 @@ static void UpdateCommands(void)
 
 void OutputManager_Init(void)
 {
-    ApplyConfig();
+    static PdmConfig config;
+    config = pdmConfig;                /* sem nada gravado, fica o padrao */
+    (void)ConfigStore_Load(&config);
+    Outputs_ApplyConfig(&config);
 
     for (uint8_t i = 0u; i < MAX_INDICE_DRIVERS; ++i)
     {

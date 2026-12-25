@@ -4,8 +4,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* O que pode ser mudado sem mexer na placa. Pinos, timers e leituras ficam no driver_cfg.c. */
+/* O que pode ser mudado sem mexer na placa. Pinos, timers e leituras ficam no driver_cfg.c.
+   PdmConfig vai igual para a Flash e para o Pitwall: mudou um campo, mude CONFIG_VERSION e o
+   electron/pdm/config.ts do Pitwall. */
 
+#define CONFIG_VERSION        1u
+#define CONFIG_NAME_SIZE      24u             /* UTF-8, completado com zeros */
 #define CONFIG_MAX_INPUTS     32u
 #define CONFIG_MAX_CONDITIONS 4u
 #define CONFIG_NO_INPUT       0xFFu
@@ -17,35 +21,38 @@ typedef enum { CAN_UNUSED = 0, CAN_BIT, CAN_U8, CAN_S8, CAN_U16, CAN_S16 } Confi
 typedef struct
 {
     uint32_t id;
+    float    scale;          /* valor = lido * scale + offset */
+    float    offset;
     uint8_t  type;           /* Config_CanType */
     uint8_t  byte;           /* posicao na mensagem, 0 a 7 */
     uint8_t  bit;            /* so para CAN_BIT */
-    float    scale;          /* valor = lido * scale + offset */
-    float    offset;
+    uint8_t  reserved;
+    char     name[CONFIG_NAME_SIZE];
 } Config_CanInput;
 
 typedef enum { COMPARE_ABOVE = 0, COMPARE_BELOW, COMPARE_EQUAL, COMPARE_DIFFERENT } Config_Compare;
 
 typedef struct
 {
-    uint8_t input;           /* indice em inputs[]; CONFIG_NO_INPUT = condicao vazia */
-    uint8_t compare;         /* Config_Compare */
     float   on_value;
     float   off_value;       /* ABOVE e BELOW: valor em que volta a ser falsa */
+    uint8_t input;           /* indice em inputs[]; CONFIG_NO_INPUT = condicao vazia */
+    uint8_t compare;         /* Config_Compare */
+    uint8_t reserved[2];
 } Config_Condition;
 
 typedef struct
 {
     Config_Condition conditions[CONFIG_MAX_CONDITIONS];
-    bool     any;            /* true: basta uma (OU). false: todas (E) */
+    float    max_current;    /* este e os de retentativa ainda nao tem efeito: */
+    uint16_t retry_delay_ms; /* a protecao de sobrecorrente nao esta ativa */
+    uint8_t  any;            /* 1: basta uma condicao (OU). 0: todas (E) */
     uint8_t  on_duty;        /* duty com a logica verdadeira */
     uint8_t  duty_input;     /* duty com a logica falsa; CONFIG_NO_INPUT = desligada */
-    bool     soft_start;     /* vale para a logica e para o modo de teste */
-    /* Guardados, mas ainda sem efeito: a protecao de sobrecorrente nao esta ativa. */
-    float    max_current;
-    uint16_t retry_delay_ms;
+    uint8_t  soft_start;     /* vale para a logica e para o modo de teste */
     uint8_t  max_retry;
     uint8_t  max_time_overcurrent;
+    char     name[CONFIG_NAME_SIZE];
 } Config_Output;
 
 typedef enum { OUT_PC7 = 0, OUT_PC6, OUT_PB14, OUT_PC8, OUT_ALTERNATOR, OUT_COUNT } Config_OutputId;
@@ -56,8 +63,20 @@ typedef struct
     Config_Output   outputs[OUT_COUNT];
     uint8_t servo_input;     /* servos 1 e 2 */
     uint8_t esc_input;       /* PWM 1, 2 e 5 */
+    uint8_t reserved[2];
 } PdmConfig;
 
-extern PdmConfig pdmConfig;
+_Static_assert(sizeof(Config_CanInput) == 40u && sizeof(Config_Condition) == 12u &&
+               sizeof(Config_Output) == 84u && sizeof(PdmConfig) == 1704u, "formato gravado mudou");
+
+extern PdmConfig pdmConfig;          /* em uso; comeca com o padrao */
+
+#define CONFIG_CHECK_OK     0u
+#define CONFIG_CHECK_INPUT  1u       /* + indice da entrada */
+#define CONFIG_CHECK_OUTPUT 33u      /* + indice da saida */
+#define CONFIG_CHECK_SERVO  40u
+
+/* CONFIG_CHECK_OK, ou o codigo do primeiro item errado. */
+uint8_t PdmConfig_Check(const PdmConfig *config);
 
 #endif /* APP_PDM_CONFIG_H_ */
