@@ -49,7 +49,7 @@ Qualquer comando válido na janela de 500 ms segura o bootloader até o próximo
 | Setores | Endereço | Uso |
 | --- | --- | --- |
 | 0 e 1 | `0x08000000`, 32 KB | Bootloader |
-| 2 | `0x08008000`, 16 KB | Livre |
+| 2 | `0x08008000`, 16 KB | Configuração da PDM, gravada pela aplicação |
 | 3 | `0x0800C000`, 16 KB | Metadados: tamanho, CRC da imagem, assinatura, CRC do registro |
 | 4 a 7 | `0x08010000`, 448 KB | Aplicação |
 

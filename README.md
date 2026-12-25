@@ -1,0 +1,12 @@
+# PDM F722
+
+Firmware da PDM do carro de Fórmula SAE da Formula CEFAST, no STM32F722 com FreeRTOS. Recebe comandos da
+Megasquirt pela CAN, controla as saídas de potência, os servos e o ESC, e conversa com o PC pela UART.
+
+| Documento | Para quê |
+| --- | --- |
+| [Docs/ARQUITETURA.md](Docs/ARQUITETURA.md) | Entender como tudo funciona, com desenhos e trechos do código |
+| [Bootloader/README.md](Bootloader/README.md) | Atualizar a placa pela UART |
+| [Uart/README.md](Uart/README.md) | Formato dos comandos da UART |
+
+**Ainda não há proteção de sobrecorrente ativa.** O que falta testar está no fim da arquitetura.
