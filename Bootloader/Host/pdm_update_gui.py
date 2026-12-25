@@ -8,7 +8,7 @@ import sys
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import serial
 from serial.tools import list_ports
@@ -96,6 +96,11 @@ class App(ttk.Frame):
             return
         if not self.port.get() or not self.file.get():
             self.show("Escolha a porta e o arquivo.", "#b00020")
+            return
+        if not messagebox.askokcancel(
+                "Atualizar a PDM?", f"{pdm.UPDATE_WARNING}\n\nArquivo: {Path(self.file.get()).name}",
+                icon="warning", default="cancel", parent=self.root):
+            self.show("Cancelado. Nada foi enviado para a PDM.")
             return
         self.bar["value"] = 0
         self.set_busy(True)

@@ -3,6 +3,7 @@
 import struct
 import sys
 import unittest
+from unittest.mock import patch
 import zlib
 from pathlib import Path
 
@@ -107,6 +108,17 @@ class TestClient(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "saída ligada"):
             pdm.enter_bootloader(port)
         self.assertEqual(port.ops, [pdm.RESET])
+
+
+class ConfirmTest(unittest.TestCase):
+    def test_only_sim_continues(self):
+        for answer in ("", "n", "s", "não"):
+            with patch("builtins.input", return_value=answer), self.assertRaises(SystemExit):
+                pdm.confirm_update("app.bin")
+        with patch("builtins.input", side_effect=EOFError), self.assertRaises(SystemExit):
+            pdm.confirm_update("app.bin")
+        with patch("builtins.input", return_value=" sim "):
+            pdm.confirm_update("app.bin")
 
 
 if __name__ == "__main__":

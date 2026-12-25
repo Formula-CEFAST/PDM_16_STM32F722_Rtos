@@ -15,6 +15,14 @@ TARGET_ID, APP_ADDRESS, CAPACITY = 0x0722, 0x08010000, 448 * 1024
 VECTOR_BYTES = 480
 ERASE_TIMEOUT = 30  # Apaga ate 5 setores antes de responder.
 OUTPUT_ACTIVE = 9  # A aplicacao recusou: ha saida ligada.
+UPDATE_WARNING = (
+    "MUITO CUIDADO antes de atualizar a PDM:\n\n"
+    "- Motor desligado e carro parado.\n"
+    "- Cargas desconectadas e ninguém perto dos atuadores.\n"
+    "- Todas as saídas desligam durante a atualização, inclusive as sempre ligadas.\n"
+    "- Quando a PDM reiniciar, as saídas voltam a obedecer à CAN.\n"
+    "- Confira se o arquivo é o certo.\n"
+    "- Não tire o cabo nem a alimentação até terminar.")
 CHUNK_SIZE = 248  # Largest multiple of 8 that fits after the 4-byte offset.
 
 
@@ -134,6 +142,16 @@ def update(port, data, interrupt_after=None, progress=print_progress):
     return True
 
 
+def confirm_update(name):
+    print(f"{UPDATE_WARNING}\n\nArquivo: {name}")
+    try:
+        answer = input("Digite SIM para continuar: ")
+    except EOFError:
+        answer = ""
+    if answer.strip().upper() != "SIM":
+        raise SystemExit("Cancelado. Nada foi enviado para a PDM.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("porta")
@@ -144,6 +162,7 @@ def main():
     write = commands.add_parser("update")
     write.add_argument("bin", type=Path)
     write.add_argument("--interromper-apos", type=int, metavar="BLOCOS")
+    write.add_argument("--sim", action="store_true", help="Não pergunta antes. Só para testes automáticos")
     reset = commands.add_parser("reset")
     reset.add_argument("modo", choices=("app", "boot"))
     args = parser.parse_args()
@@ -153,6 +172,8 @@ def main():
             with args.bin.open("rb") as source:
                 data = source.read(CAPACITY + 1)
             check_image(data)
+            if not args.sim:
+                confirm_update(args.bin)
         with serial.Serial(args.porta, 115200, timeout=1, write_timeout=1) as port:
             if args.command == "info" or args.aguardar_reset:
                 version = identify(port, 30 if args.aguardar_reset else 0)

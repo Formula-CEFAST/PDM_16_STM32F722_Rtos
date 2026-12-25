@@ -16,7 +16,8 @@ Desconecte as cargas ou desligue as saídas. Na pasta do projeto, com Python e `
 python Bootloader/Host/pdm_update.py COM4 update build/Debug/PDM_16_F72_Rtos.bin
 ```
 
-O programa pede à aplicação para ir ao bootloader, apaga, grava, confere o CRC e reinicia.
+O programa mostra os cuidados e só continua se você digitar SIM (`--sim` pula a pergunta, para testes
+automáticos). Depois ele pede à aplicação para ir ao bootloader, apaga, grava, confere o CRC e reinicia.
 Se o envio parar no meio, repita o comando: a imagem incompleta não é iniciada.
 
 Com janela, em vez de linha de comando: `python Bootloader/Host/pdm_update_gui.py`. Para gerar um
