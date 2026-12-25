@@ -8,6 +8,7 @@
 #include "tim.h"
 #include "app_data.h"
 #include "output_control.h"
+#include "Uart/output_test.h"
 
 
 // ===== PWM LIMIT =====
@@ -207,6 +208,15 @@ uint16_t GetOutputPWM(uint8_t ch)
 {
     if (ch >= MAX_INDICE_DRIVERS)
         return 0u;
+
+    // Modo de teste: o painel manda nesta saida. O soft start continua valendo.
+    uint8_t testDuty;
+    if (OutputTest_GetDuty(ch, &testDuty))
+    {
+        const uint8_t ramp = CanSoftStartPercent(ch, &driver_CfgParam[ch], testDuty);
+        driver_CfgParam[ch].current_duty = (testDuty < ramp) ? testDuty : ramp;
+        return (uint16_t)DutyPercentToPwm(driver_CfgParam[ch].current_duty);
+    }
 
     // If CAN output is on, use CAN soft start and ignore generic PWM
     if (canOutStatus[ch])

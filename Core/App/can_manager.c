@@ -7,6 +7,7 @@
 
 
 #include "can_manager.h"
+#include "can_monitor.h"
 // ===== External FDCAN handle from CubeMX =====
 
 extern CAN_HandleTypeDef hcan1;
@@ -116,7 +117,8 @@ void CANTaskApp(void)
 
 void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
 
-	HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rxHeader, rxData);
+	if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rxHeader, rxData) == HAL_OK)
+		CanMonitor_OnFrame(&rxHeader, rxData);
 
 
 	if (rxHeader.StdId == 1572 &&rxHeader.ExtId==0) {

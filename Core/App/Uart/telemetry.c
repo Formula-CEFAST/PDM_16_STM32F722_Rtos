@@ -130,12 +130,14 @@ uint32_t Telemetry_Service(void)
 
     if ((int32_t)(now - nextSend) >= 0)
     {
+        if (UartLink_IsBusy())
+            return 1u;                 /* outra resposta esta saindo: tenta no proximo tick */
+
         Telemetry_Data data;
         uint8_t payload[TELEMETRY_PAYLOAD_SIZE];
 
         Collect(&data);
         Telemetry_Encode(&data, payload);
-        /* Se a UART estiver ocupada, este pacote e perdido: a sequencia mostra a falta. */
         (void)UartLink_Send(TELEMETRY_COMMAND | BOOT_PROTOCOL_RESPONSE_FLAG, sequence++,
                             payload, sizeof(payload));
         nextSend += TELEMETRY_PERIOD_MS;

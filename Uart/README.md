@@ -1,8 +1,8 @@
 # Telemetria da PDM F722 pela UART
 
 A PDM envia correntes, estado das saídas e tensões pela UART4 (pinos 14 e 15), a 115200 8N1.
-Usa o mesmo cabo e o mesmo quadro do [bootloader](../Bootloader/README.md). Só lê: não liga
-nem desliga saída nenhuma.
+Usa o mesmo cabo e o mesmo quadro do [bootloader](../Bootloader/README.md). O PC só
+comanda saídas no modo de teste, descrito abaixo.
 
 O código da PDM fica em `Core/App/Uart/`, porque o CubeIDE só compila o que está em `Core`.
 
@@ -11,6 +11,9 @@ O código da PDM fica em `Core/App/Uart/`, porque o CubeIDE só compila o que es
 | `Core/App/Uart/uart_link.c` | Dono da UART4: recebe por DMA e envia por interrupção |
 | `Core/App/Uart/telemetry.c` | Junta os valores e envia na hora certa |
 | `Core/App/Uart/telemetry_packet.c` | Formato do pacote, testado no PC |
+| `Core/App/Uart/output_test.c` | Modo de teste: o PC comanda algumas saídas |
+| `Core/App/Uart/can_list.c` | Envia a lista de mensagens CAN |
+| `Core/App/can_monitor.c` | Guarda a última mensagem CAN de cada ID |
 | `Core/App/Uart/boot_service.c` | Pedido de entrar no bootloader |
 | `Uart/Host/pdm_telemetry.py` | Leitor de exemplo no PC |
 
@@ -50,6 +53,42 @@ A sequência do quadro `0x90` sobe de 1 em 1: um salto mostra pacote perdido.
 
 Os valores das smart switches e dos sensores são **contagens do ADC (0 a 4095)**, não ampères.
 Mudou o formato, mude `TELEMETRY_PACKET_VERSION` e a tabela.
+
+## Modo de teste das saídas
+
+Comando `0x11`, com 10 bytes:
+
+| Posição | Campo |
+| --- | --- |
+| 0 | Ação: 0 sai, 1 entra, 2 aplica |
+| 1 | Canais que o PC comanda, um bit para cada. Zero ao entrar |
+| 2 a 9 | Duty de cada canal, de 0 a 100 |
+
+Só os canais 2 (PC7), 3 (PC6), 4 (PB14, com o PB12 junto) e 5 (PC8) são aceitos. Os canais fora
+da máscara continuam seguindo a CAN. O soft start continua valendo.
+
+A resposta `0x91` tem 1 byte: 0 aceito, 1 fora do modo de teste, 2 comando inválido, 3 motor ligado.
+
+- Repita o comando a cada 250 ms. Após 1 s sem comando, a PDM sai do modo de teste e as saídas
+  voltam para a CAN. Só um novo "entra" religa.
+- A PDM recusa o modo com o motor ligado: rotação na mensagem 1520, bytes 6 e 7, recebida há menos
+  de 2 s. Sem essa mensagem, ela entende que o motor está desligado.
+- A proteção de sobrecorrente do firmware ainda não está ativa.
+
+## Lista de mensagens CAN
+
+Comando `0x12`, com 1 byte: a posição inicial. A resposta `0x92` traz até 14 IDs. Repita com a
+próxima posição até receber todos. A PDM guarda 32 IDs, na ordem em que chegaram.
+
+Cabeçalho de 3 bytes: total de IDs, posição inicial, e 1 se algum ID não coube. Depois, por ID:
+
+| Posição | Tipo | Campo |
+| --- | --- | --- |
+| 0 | u32 | ID. O bit 31 marca ID estendido |
+| 4 | u8 | Tamanho dos dados |
+| 5 | 8 × u8 | Dados |
+| 13 | u16 | Quantas chegaram (volta a 0 depois de 65535) |
+| 15 | u16 | Há quantos ms chegou a última (para em 65535) |
 
 ## Usar e testar
 
