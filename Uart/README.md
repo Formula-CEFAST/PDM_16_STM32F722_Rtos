@@ -75,6 +75,17 @@ A resposta `0x91` tem 1 byte: 0 aceito, 1 fora do modo de teste, 2 comando invá
   de 2 s. Sem essa mensagem, ela entende que o motor está desligado.
 - A proteção de sobrecorrente do firmware ainda não está ativa.
 
+## Qual mensagem CAN ativa cada saída
+
+Fica em `Core/App/pdm_config.c`, em duas tabelas:
+
+- `inputs`: valores lidos da CAN (ID, byte, tipo, escala).
+- `outputs`: até 4 condições por saída, com E ou OU, e de qual valor vem o duty.
+
+Se as condições forem verdadeiras, a saída usa o `on_duty`. Senão, usa o duty recebido. O
+`output_logic.c` avalia as condições, e o `output_control.c` leva o resultado para `canOutStatus`
+(lógica) e `genericPWMDuty` (duty). Se a CAN parar, vale o último valor.
+
 ## Lista de mensagens CAN
 
 Comando `0x12`, com 1 byte: a posição inicial. A resposta `0x92` traz até 14 IDs. Repita com a
@@ -97,4 +108,5 @@ Precisa de Python com `pyserial`. O teste também precisa de `gcc` para PC.
 ```powershell
 python Uart/Host/pdm_telemetry.py COM4 --segundos 10
 python Uart/Tests/test_telemetry.py
+python Uart/Tests/test_output_logic.py
 ```

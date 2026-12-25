@@ -8,6 +8,7 @@
 
 #include "can_manager.h"
 #include "can_monitor.h"
+#include "output_logic.h"
 // ===== External FDCAN handle from CubeMX =====
 
 extern CAN_HandleTypeDef hcan1;
@@ -117,49 +118,16 @@ void CANTaskApp(void)
 
 void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
 
-	if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rxHeader, rxData) == HAL_OK)
-		CanMonitor_OnFrame(&rxHeader, rxData);
+	if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rxHeader, rxData) != HAL_OK)
+		return;
 
+	const uint32_t id = (rxHeader.IDE == CAN_ID_EXT) ? (rxHeader.ExtId | CONFIG_EXTENDED_ID)
+	                                                 : rxHeader.StdId;
 
-	if (rxHeader.StdId == 1572 &&rxHeader.ExtId==0) {
-		for(int i=0;i<8;i++){
-			canOutStatus[i]=(rxData[1]>>i) &0x01;
-		}
+	CanMonitor_OnFrame(&rxHeader, rxData);
+	if (rxHeader.RTR == CAN_RTR_DATA)
+		OutputLogic_OnFrame(id, rxData, (uint8_t)rxHeader.DLC);
 
-	}
-	if(rxHeader.StdId==1523 && rxHeader.ExtId==0){
-
-		tensaoBatMega = ( (uint16_t)rxData[3]);
-	}
-	if(rxHeader.StdId==1520+33 && rxHeader.ExtId==0){
-
-		for(int i=0;i<7;i++){
-					if(genericPWMDuty[0]!=rxData[0]){
-						newAngle=1;
-
-					}
-					genericPWMDuty[i]=rxData[i];
-				}
-
-		}
-
-	if(rxHeader.StdId==MEGACANID+54 && rxHeader.ExtId==0){
-
-
-		if(rxData[5]>0){
-			genericPWMDuty[7]=1;
-		}
-
-		else{
-			genericPWMDuty[7]=0;
-		}
-
-	}
-
-
-
-	rxHeader.ExtId=0;
-
+	if (id == MEGACANID + 3)
+		tensaoBatMega = (uint16_t)rxData[3];
 }
-
-

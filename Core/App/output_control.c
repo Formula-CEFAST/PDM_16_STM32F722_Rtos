@@ -9,6 +9,7 @@
 #include "app_data.h"
 #include "output_control.h"
 #include "Uart/output_test.h"
+#include "output_logic.h"
 
 
 // ===== PWM LIMIT =====
@@ -83,8 +84,63 @@ static uint32_t ClampPwmOutsideAdcWindow(uint32_t pw)
     return pw;
 }
 
+/* Como cada saida de pdmConfig chega ao codigo: channel indexa genericPWMDuty e canOutStatus,
+   driver indexa driver_CfgParam. */
+static const struct { uint8_t channel; uint8_t driver; } outputMap[OUT_COUNT] =
+{
+    [OUT_PC7]        = { 2u, 3u },
+    [OUT_PC6]        = { 3u, 0u },
+    [OUT_PB14]       = { 4u, 2u },
+    [OUT_PC8]        = { 5u, 4u },
+    [OUT_ALTERNATOR] = { 7u, MAX_INDICE_DRIVERS },     /* rele, sem driver */
+};
+static uint8_t onDuty[MAX_INDICE_DRIVERS];             /* por channel */
+
+/* Leva a configuracao para driver_CfgParam. */
+static void ApplyConfig(void)
+{
+    for (uint32_t i = 0u; i < OUT_COUNT; ++i)
+    {
+        const Config_Output *config = &pdmConfig.outputs[i];
+        const uint8_t channel = outputMap[i].channel;
+
+        onDuty[channel] = config->on_duty;
+        driver_CfgParam[channel].soft_start = config->soft_start;   /* a rampa usa o channel */
+        if (outputMap[i].driver < MAX_INDICE_DRIVERS)
+        {
+            driver_CfgType *driver = &driver_CfgParam[outputMap[i].driver];
+            driver->max_current = config->max_current;
+            driver->max_retry_count = config->max_retry;
+            driver->timer_wait_overcurrent = config->retry_delay_ms;
+            driver->max_time_overcurrent = config->max_time_overcurrent;
+        }
+    }
+}
+
+/* Preenche genericPWMDuty (duty) e canOutStatus (logica) com o que chegou pela CAN. */
+static void UpdateCommands(void)
+{
+    (void)OutputLogic_GetDuty(pdmConfig.servo_input, &genericPWMDuty[0]);
+    (void)OutputLogic_GetDuty(pdmConfig.esc_input, &genericPWMDuty[1]);
+
+    for (uint32_t i = 0u; i < OUT_COUNT; ++i)
+    {
+        const uint8_t channel = outputMap[i].channel;
+        const bool on = OutputLogic_IsOn((Config_OutputId)i);
+
+        if (i == OUT_ALTERNATOR)
+        {
+            genericPWMDuty[channel] = on ? 1u : 0u;
+            continue;
+        }
+        (void)OutputLogic_GetDuty(pdmConfig.outputs[i].duty_input, &genericPWMDuty[channel]);
+        canOutStatus[channel] = on ? 1u : 0u;
+    }
+}
+
 void OutputManager_Init(void)
 {
+    ApplyConfig();
 
     for (uint8_t i = 0u; i < MAX_INDICE_DRIVERS; ++i)
     {
@@ -221,7 +277,9 @@ uint16_t GetOutputPWM(uint8_t ch)
     // If CAN output is on, use CAN soft start and ignore generic PWM
     if (canOutStatus[ch])
     {
-        return (uint16_t)GetCanSoftStartPwm(&driver_CfgParam[ch], canOutStatus[ch]);
+        const uint8_t ramp = CanSoftStartPercent(ch, &driver_CfgParam[ch], canOutStatus[ch]);
+        driver_CfgParam[ch].current_duty = (onDuty[ch] < ramp) ? onDuty[ch] : ramp;
+        return (uint16_t)DutyPercentToPwm(driver_CfgParam[ch].current_duty);
     }
 
     // CAN desligada: a proxima vez que ela ligar a saida faz a rampa de novo
@@ -436,6 +494,7 @@ void RetryCheck(driver_CfgType *driver)
 }
 void OutputTask(void *argument)
 {
+    UpdateCommands();
     Actuator_SelfCheck_Service();
 	Outputs_Update();
 
