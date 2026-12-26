@@ -1,7 +1,7 @@
 /* Testa a gravacao da configuracao em uma Flash simulada. Rode com test_output_logic.py. */
 
-#include "config_store.h"
-#include "config_flash.h"
+#include "Config/config_store.h"
+#include "Config/config_flash.h"
 
 #include <assert.h>
 #include <math.h>

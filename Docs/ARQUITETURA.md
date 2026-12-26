@@ -53,6 +53,24 @@ A mesma UART serve para atualizar o firmware, ver os dados ao vivo, testar saíd
 O canal é a posição em `genericPWMDuty` e `canOutStatus`. Quem comanda cada saída é o padrão de fábrica, e
 pode ser mudado pelo Pitwall.
 
+### Onde fica cada parte
+
+| Pasta | O que tem |
+| --- | --- |
+| `Core/App/Adc/` | Leitura das correntes e tensões |
+| `Core/App/Can/` | Recepção da CAN e lista de mensagens |
+| `Core/App/Saidas/` | Lógica, PWM, relé, AlwaysOn e servos |
+| `Core/App/Config/` | Configuração padrão e gravação na Flash |
+| `Core/App/Uart/` | Comandos trocados com o PC |
+| `Core/App/BootProtocol/` | Formato das mensagens, igual na aplicação e no bootloader |
+| `Core/App/app_data` | Valores que as tarefas dividem |
+| `Bootloader/` | Bootloader e o programa de atualização |
+| `Testes/` | Testes da aplicação no PC |
+| `Uart/` | Formato dos comandos e leitor de exemplo em Python |
+
+O código da PDM fica dentro de `Core/` porque o CubeIDE só compila o que está lá. Para incluir um arquivo de
+outra pasta, use o nome dela: `#include "Can/can_monitor.h"`.
+
 ## 2. O que foi feito
 
 | Branch | O que tem | Está na `Config`? |
@@ -91,7 +109,7 @@ A UART tem a menor prioridade: conversar com o PC não atrasa as saídas. A exce
 configuração, que para o processador e por isso só é aceita com as saídas desligadas.
 
 A CAN é iniciada em uma tarefa própria. O HAL desiste depois de 10 ms se o barramento não estiver livre,
-então a tarefa tenta de novo a cada 100 ms ([can_manager.c](../Core/App/can_manager.c)):
+então a tarefa tenta de novo a cada 100 ms ([can_manager.c](../Core/App/Can/can_manager.c)):
 
 ```c
 while (HAL_CAN_Start(&hcan1) != HAL_OK)
@@ -118,7 +136,7 @@ flowchart LR
     D --> R["Relé PC12"]
 ```
 
-**1. A interrupção guarda o valor** ([output_logic.c](../Core/App/output_logic.c)). Ela só extrai o número da
+**1. A interrupção guarda o valor** ([output_logic.c](../Core/App/Saidas/output_logic.c)). Ela só extrai o número da
 mensagem. A escala e as condições ficam para a tarefa.
 
 ```c
@@ -144,7 +162,7 @@ case COMPARE_BELOW:     return value < condition->on_value || (wasOn && value < 
 Exemplo: ventoinha que liga acima de 95 °C e desliga em 88 °C. Entre os dois, ela fica como estava.
 Uma entrada que nunca chegou pela CAN deixa a condição falsa. Se a CAN parar depois, vale o último valor.
 
-**3. `UpdateCommands` preenche os dois vetores** ([output_control.c](../Core/App/output_control.c)):
+**3. `UpdateCommands` preenche os dois vetores** ([output_control.c](../Core/App/Saidas/output_control.c)):
 
 ```c
 (void)OutputLogic_GetDuty(pdmConfig.outputs[i].duty_input, &genericPWMDuty[channel]);
@@ -178,7 +196,7 @@ empurrado para a borda mais próxima da janela de leitura (`ClampPwmOutsideAdcWi
 ## 5. Configuração
 
 Tudo que pode mudar sem mexer na placa fica em um `struct` só,
-[pdm_config.h](../Core/App/pdm_config.h). O mesmo bloco de 2124 bytes vai para a Flash e para o Pitwall.
+[pdm_config.h](../Core/App/Config/pdm_config.h). O mesmo bloco de 2124 bytes vai para a Flash e para o Pitwall.
 
 ```mermaid
 classDiagram
@@ -226,7 +244,7 @@ return config->any ? on > 0u : on == used;
 
 Os pinos das AlwaysOn começam desligados. Logo depois de iniciar os periféricos, e antes da CAN,
 `Outputs_LoadConfig` lê a configuração e liga as que ficam sempre ligadas
-([output_control.c](../Core/App/output_control.c)). Assim, uma AlwaysOn com condição não pisca na partida:
+([output_control.c](../Core/App/Saidas/output_control.c)). Assim, uma AlwaysOn com condição não pisca na partida:
 
 ```c
 void Outputs_LoadConfig(void)
@@ -239,7 +257,7 @@ void Outputs_LoadConfig(void)
 **A saída que alimenta a Megasquirt precisa ficar sem condição.** Sem energia ela não envia a mensagem, e a
 saída nunca liga.
 
-O padrão fica em [pdm_config.c](../Core/App/pdm_config.c) e segue o
+O padrão fica em [pdm_config.c](../Core/App/Config/pdm_config.c) e segue o
 [documento da Megasquirt](https://www.msextra.com/doc/pdf/Megasquirt_CAN_Broadcast.pdf) com ID inicial 1520:
 
 ```c
@@ -274,7 +292,7 @@ flowchart LR
 ```
 
 **Ao ligar**, vale a última gravação correta. Sem nenhuma, fica o padrão
-([config_store.c](../Core/App/config_store.c)):
+([config_store.c](../Core/App/Config/config_store.c)):
 
 ```c
 for (uint32_t i = RECORD_COUNT; i-- > 0u; )
@@ -447,7 +465,7 @@ return ReadU32(metadata + 8) == METADATA_COMMIT_MAGIC &&
 ## 9. Leitura das correntes
 
 As saídas ligam todas no início de um período de 10 ms, e os ADCs são disparados pelos timers em pontos
-fixos desse período ([adc_manager.c](../Core/App/adc_manager.c)).
+fixos desse período ([adc_manager.c](../Core/App/Adc/adc_manager.c)).
 
 | ADC | Lê | Quando |
 | --- | --- | --- |
@@ -483,8 +501,8 @@ são lidos e aparecem como zero.
 Testes no PC, sem a placa (Python e `gcc`):
 
 ```powershell
-python Uart/Tests/test_output_logic.py
-python Uart/Tests/test_telemetry.py
+python Testes/test_output_logic.py
+python Testes/test_telemetry.py
 python Bootloader/Tests/test_host.py
 ```
 

@@ -12,8 +12,8 @@
 #include "cmsis_os.h"
 #include "FreeRTOS.h"
 #include "task.h"
-#include "can_monitor.h"
-#include "can_manager.h"
+#include "Can/can_monitor.h"
+#include "Can/can_manager.h"
 
 #define CHANNELS         8u
 /* Canais: 2 = PC7, 3 = PC6, 4 = PB14 (o PB12 acompanha), 5 = PC8 */

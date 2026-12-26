@@ -5,7 +5,7 @@ import sys
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "Uart" / "Host"))
 import pdm_telemetry as tel
 
@@ -14,7 +14,7 @@ def packet_from_firmware():
     exe = ROOT / "build" / "test_telemetry.exe"    # fora do git
     exe.parent.mkdir(exist_ok=True)
     subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
-                    f"-I{ROOT / 'Core/App/Uart'}", str(ROOT / "Uart/Tests/test_telemetry.c"),
+                    f"-I{ROOT / 'Core/App/Uart'}", str(ROOT / "Testes/test_telemetry.c"),
                     str(ROOT / "Core/App/Uart/telemetry_packet.c"), "-o", str(exe)], check=True)
     return bytes.fromhex(subprocess.run([str(exe)], check=True, capture_output=True,
                                         text=True).stdout)

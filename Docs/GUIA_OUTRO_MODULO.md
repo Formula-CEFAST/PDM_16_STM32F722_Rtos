@@ -60,7 +60,7 @@ Com uma faixa para cada módulo, o Pitwall não confunde uma placa com outra.
 | Formato das mensagens, STM | `Core/App/BootProtocol/` | Copiar sem mudar, exceto `boot_config.h` se usar o bootloader |
 | Formato das mensagens, PC | `electron/pdm/protocol.ts` | Importar sem mudar |
 | UART no STM | `Core/App/Uart/uart_link.c` e `.h` | Copiar, trocar a UART e a lista de comandos |
-| Configuração na Flash | `config_store.c`, `config_flash.c`, `Uart/config_link.c` | Copiar, trocar a estrutura e o setor |
+| Configuração na Flash | `Config/config_store.c`, `Config/config_flash.c`, `Uart/config_link.c` | Copiar, trocar a estrutura e o setor |
 | Bootloader | `Bootloader/` | Copiar, trocar mapa da Flash, UART e pinos |
 | Atualizador no PC | `Bootloader/Host/` | Copiar, trocar identificação, endereço e tamanho |
 | Conexão no Pitwall | `electron/pdm/link.ts` | Usar o exemplo do passo 2. O da PDM mistura conexão e comandos dela |
@@ -273,9 +273,9 @@ Faça só se o módulo precisar mudar algo sem recompilar.
 
 | Arquivo da PDM | No módulo novo |
 | --- | --- |
-| `pdm_config.h` e `.c` | Outra estrutura, o padrão dela e uma função que recusa valor errado |
-| `config_store.c` | Troque o nome da estrutura |
-| `config_flash.h` e `.c` | Troque o endereço e o setor. **Não pode ter programa nele** |
+| `Config/pdm_config.h` e `.c` | Outra estrutura, o padrão dela e uma função que recusa valor errado |
+| `Config/config_store.c` | Troque o nome da estrutura |
+| `Config/config_flash.h` e `.c` | Troque o endereço e o setor. **Não pode ter programa nele** |
 | `Uart/config_link.c` | Troque os números dos comandos e a checagem de saída ligada |
 | `electron/pdm/config.ts` | Outro arquivo, com os mesmos campos na mesma ordem |
 

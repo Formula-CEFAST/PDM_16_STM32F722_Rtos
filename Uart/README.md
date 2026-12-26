@@ -13,7 +13,7 @@ O código da PDM fica em `Core/App/Uart/`, porque o CubeIDE só compila o que es
 | `Core/App/Uart/telemetry_packet.c` | Formato do pacote, testado no PC |
 | `Core/App/Uart/output_test.c` | Modo de teste: o PC comanda algumas saídas |
 | `Core/App/Uart/can_list.c` | Envia a lista de mensagens CAN |
-| `Core/App/can_monitor.c` | Guarda a última mensagem CAN de cada ID |
+| `Core/App/Can/can_monitor.c` | Guarda a última mensagem CAN de cada ID |
 | `Core/App/Uart/boot_service.c` | Pedido de entrar no bootloader |
 | `Uart/Host/pdm_telemetry.py` | Leitor de exemplo no PC |
 
@@ -77,14 +77,15 @@ A resposta `0x91` tem 1 byte: 0 aceito, 1 fora do modo de teste, 2 comando invá
 
 ## Qual mensagem CAN ativa cada saída
 
-Fica em `Core/App/pdm_config.c`, em duas tabelas:
+Fica em `Core/App/Config/pdm_config.c`, em duas tabelas:
 
 - `inputs`: valores lidos da CAN (ID, byte, tipo, escala).
 - `outputs`: até 4 condições por saída, com E ou OU, e de qual valor vem o duty.
 
 Se as condições forem verdadeiras, a saída usa o `on_duty`. Senão, usa o duty recebido. O
 `output_logic.c` avalia as condições, e o `output_control.c` leva o resultado para `canOutStatus`
-(lógica) e `genericPWMDuty` (duty). As AlwaysOn vão direto para o pino, e sem condição ficam ligadas. Se a CAN parar, vale o último valor.
+(lógica) e `genericPWMDuty` (duty). As AlwaysOn vão direto para o pino, e sem condição ficam ligadas. Se a
+CAN parar, vale o último valor.
 
 ### Configuração gravada na Flash
 
@@ -126,6 +127,6 @@ Precisa de Python com `pyserial`. O teste também precisa de `gcc` para PC.
 
 ```powershell
 python Uart/Host/pdm_telemetry.py COM4 --segundos 10
-python Uart/Tests/test_telemetry.py
-python Uart/Tests/test_output_logic.py
+python Testes/test_telemetry.py
+python Testes/test_output_logic.py
 ```

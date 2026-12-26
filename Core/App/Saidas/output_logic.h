@@ -1,7 +1,7 @@
 #ifndef APP_OUTPUT_LOGIC_H_
 #define APP_OUTPUT_LOGIC_H_
 
-#include "pdm_config.h"
+#include "Config/pdm_config.h"
 
 /* Chame na interrupcao da CAN, para toda mensagem recebida. */
 void OutputLogic_OnFrame(uint32_t id, const uint8_t *data, uint8_t length);

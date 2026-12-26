@@ -1,6 +1,6 @@
 /* Testa a logica das saidas no PC. Rode com test_output_logic.py. */
 
-#include "output_logic.h"
+#include "Saidas/output_logic.h"
 
 #include <assert.h>
 #include <math.h>

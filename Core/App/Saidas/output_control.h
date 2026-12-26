@@ -10,7 +10,7 @@
 
 #include "app_data.h"
 #include "driver_cfg.h"
-#include "pdm_config.h"
+#include "Config/pdm_config.h"
 // ===== FUNCTIONS =====
 
 /* Chame antes do RTOS e da CAN: le a configuracao da Flash e liga as AlwaysOn que ela manda ligar. */

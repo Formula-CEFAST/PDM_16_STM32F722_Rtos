@@ -26,11 +26,11 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "app_data.h"
-#include "can_manager.h"
-#include "adc_manager.h"
-#include "servo.h"
-#include "adc_manager.h"
-#include "output_control.h"
+#include "Can/can_manager.h"
+#include "Adc/adc_manager.h"
+#include "Saidas/servo.h"
+#include "Adc/adc_manager.h"
+#include "Saidas/output_control.h"
 #include "Uart/uart_link.h"
 /* USER CODE END Includes */
 

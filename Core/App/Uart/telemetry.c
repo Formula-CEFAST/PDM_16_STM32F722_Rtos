@@ -11,7 +11,7 @@
 #include "task.h"
 #include "tim.h"
 #include "app_data.h"
-#include "adc_manager.h"
+#include "Adc/adc_manager.h"
 #include "BootProtocol/boot_protocol.h"
 
 static bool active;

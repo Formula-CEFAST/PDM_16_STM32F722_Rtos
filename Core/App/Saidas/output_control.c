@@ -10,7 +10,7 @@
 #include "output_control.h"
 #include "Uart/output_test.h"
 #include "output_logic.h"
-#include "config_store.h"
+#include "Config/config_store.h"
 
 
 // ===== PWM LIMIT =====

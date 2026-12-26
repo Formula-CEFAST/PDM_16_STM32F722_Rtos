@@ -28,7 +28,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "output_control.h"
+#include "Saidas/output_control.h"
 
 /* USER CODE END Includes */
 
