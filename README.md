@@ -8,5 +8,6 @@ Megasquirt pela CAN, controla as saídas de potência, os servos e o ESC, e conv
 | [Docs/ARQUITETURA.md](Docs/ARQUITETURA.md) | Entender como tudo funciona, com desenhos e trechos do código |
 | [Bootloader/README.md](Bootloader/README.md) | Atualizar a placa pela UART |
 | [Uart/README.md](Uart/README.md) | Formato dos comandos da UART |
+| [Docs/GUIA_OUTRO_MODULO.md](Docs/GUIA_OUTRO_MODULO.md) | Levar a UART para outro módulo, como a MAQ. Também serve para passar a uma IA |
 
 **Ainda não há proteção de sobrecorrente ativa.** O que falta testar está no fim da arquitetura.
