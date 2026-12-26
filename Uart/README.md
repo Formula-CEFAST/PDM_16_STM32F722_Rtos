@@ -84,12 +84,12 @@ Fica em `Core/App/pdm_config.c`, em duas tabelas:
 
 Se as condições forem verdadeiras, a saída usa o `on_duty`. Senão, usa o duty recebido. O
 `output_logic.c` avalia as condições, e o `output_control.c` leva o resultado para `canOutStatus`
-(lógica) e `genericPWMDuty` (duty). Se a CAN parar, vale o último valor.
+(lógica) e `genericPWMDuty` (duty). As AlwaysOn vão direto para o pino, e sem condição ficam ligadas. Se a CAN parar, vale o último valor.
 
 ### Configuração gravada na Flash
 
 O `pdm_config.c` é só o padrão. Ao ligar, a PDM usa a última configuração válida do setor 2 da Flash
-(`config_store.c`). O setor guarda 9 gravações antes de ser apagado, então uma queda de energia durante
+(`config_store.c`). O setor guarda 7 gravações antes de ser apagado, então uma queda de energia durante
 a gravação mantém a anterior. Se ela cair durante o apagamento, a PDM volta ao padrão. Atualizar o
 firmware não mexe nesse setor.
 

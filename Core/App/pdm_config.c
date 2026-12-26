@@ -17,6 +17,8 @@ enum
 
 #define NO_CONDITION   { .input = CONFIG_NO_INPUT }
 #define ONLY_IF(...)   { { __VA_ARGS__ }, NO_CONDITION, NO_CONDITION, NO_CONDITION }
+#define ALWAYS_ON(label) { .name = (label), .conditions = { NO_CONDITION, NO_CONDITION, NO_CONDITION, \
+                           NO_CONDITION }, .on_duty = 100u, .duty_input = CONFIG_NO_INPUT }
 #define BIT_ON(in)     ONLY_IF(.input = (in), .compare = COMPARE_EQUAL, .on_value = 1.0f)
 
 PdmConfig pdmConfig =
@@ -76,6 +78,11 @@ PdmConfig pdmConfig =
         [OUT_ALTERNATOR] = { .name = "Relé do alternador",
                              .conditions = ONLY_IF(.input = IN_ALTERNATOR, .compare = COMPARE_ABOVE),
                              .on_duty = 100u, .duty_input = CONFIG_NO_INPUT },
+        [OUT_ON_B13] = ALWAYS_ON("AlwaysOnB13"),
+        [OUT_ON_A8]  = ALWAYS_ON("AlwaysOnA8"),
+        [OUT_ON_A9]  = ALWAYS_ON("AlwaysOnA9"),
+        [OUT_ON_A10] = ALWAYS_ON("AlwaysOnA10"),
+        [OUT_ON_C11] = ALWAYS_ON("AlwaysOnC11"),
     },
     .servo_input = IN_PWM1,
     .esc_input = IN_PWM2,
@@ -121,9 +128,9 @@ static bool OutputIsValid(const PdmConfig *config, uint32_t index)
         if (!ConditionIsValid(config, &output->conditions[i]))
             return false;
     }
-    /* O rele so liga e desliga. */
+    /* O rele e as AlwaysOn so ligam e desligam. */
     const bool dutyOk = output->duty_input == CONFIG_NO_INPUT ||
-                        (index != OUT_ALTERNATOR && InputExists(config, output->duty_input));
+                        (index < OUT_ALTERNATOR && InputExists(config, output->duty_input));
     return dutyOk && output->any <= 1u && output->soft_start <= 1u && output->on_duty <= 100u &&
            isfinite(output->max_current) && output->max_current >= 0.0f;
 }

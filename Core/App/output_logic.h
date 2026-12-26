@@ -15,7 +15,7 @@ bool OutputLogic_GetInput(uint8_t input, float *value);
 /* Como GetInput, mas arredondado e limitado a 0 a 100. */
 bool OutputLogic_GetDuty(uint8_t input, uint8_t *duty);
 
-/* Avalia as condicoes da saida. Sem nenhuma condicao, false. */
+/* Avalia as condicoes da saida. Sem nenhuma, so as AlwaysOn ficam ligadas. */
 bool OutputLogic_IsOn(Config_OutputId output);
 
 #endif /* APP_OUTPUT_LOGIC_H_ */

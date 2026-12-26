@@ -28,6 +28,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "output_control.h"
 
 /* USER CODE END Includes */
 
@@ -116,6 +117,7 @@ int main(void)
   MX_TIM8_Init();
   MX_TIM10_Init();
   /* USER CODE BEGIN 2 */
+  Outputs_LoadConfig();
 
   /* USER CODE END 2 */
 

@@ -87,7 +87,7 @@ static uint32_t ClampPwmOutsideAdcWindow(uint32_t pw)
 
 /* Como cada saida de pdmConfig chega ao codigo: channel indexa genericPWMDuty e canOutStatus,
    driver indexa driver_CfgParam. */
-static const struct { uint8_t channel; uint8_t driver; } outputMap[OUT_COUNT] =
+static const struct { uint8_t channel; uint8_t driver; } outputMap[OUT_FIRST_ALWAYS_ON] =
 {
     [OUT_PC7]        = { 2u, 3u },
     [OUT_PC6]        = { 3u, 0u },
@@ -95,7 +95,30 @@ static const struct { uint8_t channel; uint8_t driver; } outputMap[OUT_COUNT] =
     [OUT_PC8]        = { 5u, 4u },
     [OUT_ALTERNATOR] = { 7u, MAX_INDICE_DRIVERS },     /* rele, sem driver */
 };
+static const struct { GPIO_TypeDef *port; uint16_t pin; } alwaysOnPins[OUT_COUNT - OUT_FIRST_ALWAYS_ON] =
+{
+    [OUT_ON_B13 - OUT_FIRST_ALWAYS_ON] = { AlwaysOn_GPIO_Port,    AlwaysOn_Pin },
+    [OUT_ON_A8  - OUT_FIRST_ALWAYS_ON] = { AlwaysOnA8_GPIO_Port,  AlwaysOnA8_Pin },
+    [OUT_ON_A9  - OUT_FIRST_ALWAYS_ON] = { AlwaysOnA9_GPIO_Port,  AlwaysOnA9_Pin },
+    [OUT_ON_A10 - OUT_FIRST_ALWAYS_ON] = { AlwaysOnA10_GPIO_Port, AlwaysOnA10_Pin },
+    [OUT_ON_C11 - OUT_FIRST_ALWAYS_ON] = { AlwaysOnC11_GPIO_Port, AlwaysOnC11_Pin },
+};
 static uint8_t onDuty[MAX_INDICE_DRIVERS];             /* por channel */
+
+static void UpdateAlwaysOn(void)
+{
+    for (uint32_t i = OUT_FIRST_ALWAYS_ON; i < OUT_COUNT; ++i)
+    {
+        HAL_GPIO_WritePin(alwaysOnPins[i - OUT_FIRST_ALWAYS_ON].port, alwaysOnPins[i - OUT_FIRST_ALWAYS_ON].pin,
+                          OutputLogic_IsOn((Config_OutputId)i) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    }
+}
+
+void Outputs_LoadConfig(void)
+{
+    (void)ConfigStore_Load(&pdmConfig);        /* sem nada gravado, fica o padrao */
+    UpdateAlwaysOn();
+}
 
 void Outputs_ApplyConfig(const PdmConfig *newConfig)
 {
@@ -104,7 +127,7 @@ void Outputs_ApplyConfig(const PdmConfig *newConfig)
     OutputLogic_Reset();
     taskEXIT_CRITICAL();
 
-    for (uint32_t i = 0u; i < OUT_COUNT; ++i)
+    for (uint32_t i = 0u; i < OUT_FIRST_ALWAYS_ON; ++i)
     {
         const Config_Output *config = &pdmConfig.outputs[i];
         const uint8_t channel = outputMap[i].channel;
@@ -128,7 +151,7 @@ static void UpdateCommands(void)
     (void)OutputLogic_GetDuty(pdmConfig.servo_input, &genericPWMDuty[0]);
     (void)OutputLogic_GetDuty(pdmConfig.esc_input, &genericPWMDuty[1]);
 
-    for (uint32_t i = 0u; i < OUT_COUNT; ++i)
+    for (uint32_t i = 0u; i < OUT_FIRST_ALWAYS_ON; ++i)
     {
         const uint8_t channel = outputMap[i].channel;
         const bool on = OutputLogic_IsOn((Config_OutputId)i);
@@ -141,13 +164,13 @@ static void UpdateCommands(void)
         (void)OutputLogic_GetDuty(pdmConfig.outputs[i].duty_input, &genericPWMDuty[channel]);
         canOutStatus[channel] = on ? 1u : 0u;
     }
+    UpdateAlwaysOn();
 }
 
 void OutputManager_Init(void)
 {
     static PdmConfig config;
-    config = pdmConfig;                /* sem nada gravado, fica o padrao */
-    (void)ConfigStore_Load(&config);
+    config = pdmConfig;                /* ja lida por Outputs_LoadConfig */
     Outputs_ApplyConfig(&config);
 
     for (uint8_t i = 0u; i < MAX_INDICE_DRIVERS; ++i)

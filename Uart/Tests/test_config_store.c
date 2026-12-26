@@ -60,7 +60,7 @@ static void Store(void)
         assert(ConfigStore_Save(&config) && LoadedDuty() == n);
     }
     printf("60 gravacoes, %d apagamentos\n", erases);
-    assert(erases == 6);
+    assert(erases == 8);
 
     /* Queda de energia em cada palavra de uma gravacao: vale a anterior, e a proxima funciona. */
     for (int32_t cut = 0; cut <= (int32_t)(sizeof(PdmConfig) / 4u + 2u); ++cut)
@@ -103,6 +103,8 @@ static void Check(void)
     REJECT(CONFIG_CHECK_OUTPUT + 1u, c.outputs[1].conditions[0].compare = 4u);
     REJECT(CONFIG_CHECK_OUTPUT + 4u, c.outputs[4].conditions[0].off_value = 5.0f);
     REJECT(CONFIG_CHECK_OUTPUT + 4u, c.outputs[4].duty_input = 0u);     /* rele nao tem duty */
+    REJECT(CONFIG_CHECK_OUTPUT + 9u, c.outputs[OUT_ON_C11].duty_input = 0u);
+    REJECT(CONFIG_CHECK_OUTPUT + 5u, c.outputs[OUT_ON_B13].conditions[3].input = 31u);
     REJECT(CONFIG_CHECK_OUTPUT, c.outputs[0].max_current = INFINITY);
     REJECT(CONFIG_CHECK_SERVO, c.servo_input = 30u);
 }

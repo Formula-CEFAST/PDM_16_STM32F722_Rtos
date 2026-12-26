@@ -13,6 +13,8 @@
 #include "pdm_config.h"
 // ===== FUNCTIONS =====
 
+/* Chame antes do RTOS e da CAN: le a configuracao da Flash e liga as AlwaysOn que ela manda ligar. */
+void Outputs_LoadConfig(void);
 void OutputManager_Init(void);
 void OutputTask(void *argument);
 

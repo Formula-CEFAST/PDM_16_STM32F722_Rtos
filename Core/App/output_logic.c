@@ -96,5 +96,7 @@ bool OutputLogic_IsOn(Config_OutputId output)
         if (conditionOn[output][i])
             on++;
     }
-    return config->any ? on > 0u : (used > 0u && on == used);
+    if (used == 0u)
+        return output >= OUT_FIRST_ALWAYS_ON;
+    return config->any ? on > 0u : on == used;
 }

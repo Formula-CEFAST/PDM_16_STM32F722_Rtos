@@ -8,7 +8,7 @@
    PdmConfig vai igual para a Flash e para o Pitwall: mudou um campo, mude CONFIG_VERSION e o
    electron/pdm/config.ts do Pitwall. */
 
-#define CONFIG_VERSION        1u
+#define CONFIG_VERSION        2u
 #define CONFIG_NAME_SIZE      24u             /* UTF-8, completado com zeros */
 #define CONFIG_MAX_INPUTS     32u
 #define CONFIG_MAX_CONDITIONS 4u
@@ -55,7 +55,15 @@ typedef struct
     char     name[CONFIG_NAME_SIZE];
 } Config_Output;
 
-typedef enum { OUT_PC7 = 0, OUT_PC6, OUT_PB14, OUT_PC8, OUT_ALTERNATOR, OUT_COUNT } Config_OutputId;
+/* As AlwaysOn ficam por ultimo. Elas e o rele so ligam e desligam, e o duty e o soft start nao
+   valem. Uma AlwaysOn sem nenhuma condicao fica sempre ligada. */
+typedef enum
+{
+    OUT_PC7 = 0, OUT_PC6, OUT_PB14, OUT_PC8, OUT_ALTERNATOR,
+    OUT_ON_B13, OUT_ON_A8, OUT_ON_A9, OUT_ON_A10, OUT_ON_C11,
+    OUT_COUNT,
+    OUT_FIRST_ALWAYS_ON = OUT_ON_B13
+} Config_OutputId;
 
 typedef struct
 {
@@ -67,14 +75,14 @@ typedef struct
 } PdmConfig;
 
 _Static_assert(sizeof(Config_CanInput) == 40u && sizeof(Config_Condition) == 12u &&
-               sizeof(Config_Output) == 84u && sizeof(PdmConfig) == 1704u, "formato gravado mudou");
+               sizeof(Config_Output) == 84u && sizeof(PdmConfig) == 2124u, "formato gravado mudou");
 
 extern PdmConfig pdmConfig;          /* em uso; comeca com o padrao */
 
 #define CONFIG_CHECK_OK     0u
 #define CONFIG_CHECK_INPUT  1u       /* + indice da entrada */
 #define CONFIG_CHECK_OUTPUT 33u      /* + indice da saida */
-#define CONFIG_CHECK_SERVO  40u
+#define CONFIG_CHECK_SERVO  43u
 
 /* CONFIG_CHECK_OK, ou o codigo do primeiro item errado. */
 uint8_t PdmConfig_Check(const PdmConfig *config);

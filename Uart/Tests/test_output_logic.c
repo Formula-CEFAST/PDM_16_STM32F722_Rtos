@@ -44,7 +44,7 @@ static void DefaultsMatchOldCode(void)
         {{OUT_PC7, 2}, {OUT_PC6, 3}, {OUT_PB14, 4}, {OUT_PC8, 5}};
 
     for (int o = 0; o < OUT_COUNT; ++o)
-        assert(!OutputLogic_IsOn((Config_OutputId)o));       /* nada chegou: tudo desligado */
+        assert(OutputLogic_IsOn((Config_OutputId)o) == (o >= OUT_FIRST_ALWAYS_ON));   /* nada chegou */
 
     for (int n = 0; n < 200000; ++n)
     {
@@ -136,6 +136,28 @@ static void Conditions(void)
     assert(!OutputLogic_IsOn(OUT_PC8));
 }
 
+static void AlwaysOn(void)
+{
+    pdmConfig = defaults;
+    OutputLogic_Reset();
+    pdmConfig.inputs[20] = (Config_CanInput){ .id = 100u, .type = CAN_S16, .scale = 0.1f };
+    pdmConfig.outputs[OUT_ON_A9].conditions[2] = (Config_Condition)COND(20u, COMPARE_ABOVE, 90.0f, 85.0f);
+
+    assert(!OutputLogic_IsOn(OUT_ON_A9));                    /* com condicao: espera a mensagem */
+    SendU16(100u, 950);
+    assert(OutputLogic_IsOn(OUT_ON_A9));
+    SendU16(100u, 870);
+    assert(OutputLogic_IsOn(OUT_ON_A9));
+    SendU16(100u, 800);
+    assert(!OutputLogic_IsOn(OUT_ON_A9));
+    assert(OutputLogic_IsOn(OUT_ON_A8) && OutputLogic_IsOn(OUT_ON_C11));
+
+    pdmConfig.outputs[OUT_ON_A9].any = 1u;
+    assert(!OutputLogic_IsOn(OUT_ON_A9));
+    pdmConfig.outputs[OUT_ON_A9].conditions[2].input = CONFIG_NO_INPUT;
+    assert(OutputLogic_IsOn(OUT_ON_A9));                     /* sem condicao: sempre ligada */
+}
+
 static void Inputs(void)
 {
     const uint8_t coolant[8] = {0, 0, 0, 0, 0, 0, 0x07, 0x9E};     /* 195,0 F */
@@ -161,6 +183,7 @@ int main(void)
     defaults = pdmConfig;
     DefaultsMatchOldCode();
     Conditions();
+    AlwaysOn();
     Inputs();
     puts("logica das saidas: ok");
     return 0;

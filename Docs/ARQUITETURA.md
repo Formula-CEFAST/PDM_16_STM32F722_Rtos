@@ -48,7 +48,7 @@ A mesma UART serve para atualizar o firmware, ver os dados ao vivo, testar saíd
 | PB11, PB10 | Servos 1 e 2 | 0 | Generic PWM 1 |
 | PB9, PB7, PB8 | PWM 1, 2 e 5 (ESC) | 1 | Generic PWM 2 |
 | PB15 | MediumCurrent_1 | | Mantida em zero no código (`force_zero`) |
-| PB13, PA8, PA9, PA10, PC11 | AlwaysOn | | Sempre ligadas |
+| PB13, PA8, PA9, PA10, PC11 | AlwaysOn | | Sempre ligadas, ou lógica se tiver condição |
 
 O canal é a posição em `genericPWMDuty` e `canOutStatus`. Quem comanda cada saída é o padrão de fábrica, e
 pode ser mudado pelo Pitwall.
@@ -178,13 +178,13 @@ empurrado para a borda mais próxima da janela de leitura (`ClampPwmOutsideAdcWi
 ## 5. Configuração
 
 Tudo que pode mudar sem mexer na placa fica em um `struct` só,
-[pdm_config.h](../Core/App/pdm_config.h). O mesmo bloco de 1704 bytes vai para a Flash e para o Pitwall.
+[pdm_config.h](../Core/App/pdm_config.h). O mesmo bloco de 2124 bytes vai para a Flash e para o Pitwall.
 
 ```mermaid
 classDiagram
     class PdmConfig {
         inputs[32]
-        outputs[5]
+        outputs[10]
         servo_input
         esc_input
     }
@@ -215,6 +215,30 @@ classDiagram
 - **Saída:** até 4 condições, com `any` = 1 para OU e 0 para E. Verdadeira, usa `on_duty`. Falsa, usa o duty
   da entrada `duty_input`.
 
+- **AlwaysOn:** sem nenhuma condição, fica sempre ligada. Com condição, segue só a lógica, sem duty nem soft
+  start. O relé também é assim, mas sem condição ele fica desligado.
+
+```c
+if (used == 0u)
+    return output >= OUT_FIRST_ALWAYS_ON;
+return config->any ? on > 0u : on == used;
+```
+
+Os pinos das AlwaysOn começam desligados. Logo depois de iniciar os periféricos, e antes da CAN,
+`Outputs_LoadConfig` lê a configuração e liga as que ficam sempre ligadas
+([output_control.c](../Core/App/output_control.c)). Assim, uma AlwaysOn com condição não pisca na partida:
+
+```c
+void Outputs_LoadConfig(void)
+{
+    (void)ConfigStore_Load(&pdmConfig);        /* sem nada gravado, fica o padrao */
+    UpdateAlwaysOn();
+}
+```
+
+**A saída que alimenta a Megasquirt precisa ficar sem condição.** Sem energia ela não envia a mensagem, e a
+saída nunca liga.
+
 O padrão fica em [pdm_config.c](../Core/App/pdm_config.c) e segue o
 [documento da Megasquirt](https://www.msextra.com/doc/pdf/Megasquirt_CAN_Broadcast.pdf) com ID inicial 1520:
 
@@ -232,7 +256,7 @@ Ou seja: a PC7 segue o Generic PWM 3 e vai a 100% quando o bit 2 do CAN output (
 
 ```text
 0x08000000  Setores 0 e 1    32 KB   Bootloader
-0x08008000  Setor 2          16 KB   Configuração, 9 gravações de 1716 bytes
+0x08008000  Setor 2          16 KB   Configuração, 7 gravações de 2136 bytes
 0x0800C000  Setor 3          16 KB   Metadados da aplicação
 0x08010000  Setores 4 a 7   448 KB   Aplicação
 0x08080000  Fim
@@ -244,7 +268,7 @@ apagado quando enche:
 ```mermaid
 flowchart LR
     subgraph S2["Setor 2"]
-        R1["1<br/>antiga"] --- R2["2<br/>antiga"] --- R3["3<br/>em uso"] --- R4["4<br/>livre"] --- R9["5 a 9<br/>livres"]
+        R1["1<br/>antiga"] --- R2["2<br/>antiga"] --- R3["3<br/>em uso"] --- R4["4<br/>livre"] --- R9["5 a 7<br/>livres"]
     end
     NEW["Nova gravação"] --> R4
 ```
@@ -270,7 +294,7 @@ gravada, então uma gravação cortada no meio nunca vale:
 | A energia cai | O que vale ao religar |
 | --- | --- |
 | Durante a gravação | A configuração anterior |
-| Enquanto o setor cheio é apagado, 1 vez a cada 9 gravações | A configuração padrão |
+| Enquanto o setor cheio é apagado, 1 vez a cada 7 gravações | A configuração padrão |
 
 **Gravar pelo Pitwall:**
 
@@ -279,7 +303,7 @@ sequenceDiagram
     participant P as Pitwall
     participant U as config_link
     participant F as Flash
-    loop 8 partes de até 240 bytes
+    loop 9 partes de até 240 bytes
         P->>U: 0x14, posição e dados
         U-->>P: certo, guardado só na RAM
     end
@@ -307,9 +331,11 @@ if (!BootService_AnyOutputActive())
 ```
 
 Contam como saída ligada também o relé do alternador e qualquer duty diferente de zero recebido para os
-servos ou o ESC.
+servos ou o ESC. As AlwaysOn não contam. Uma AlwaysOn com condição desliga ao gravar e só volta quando a
+mensagem chegar de novo.
 
 Atualizar o firmware não mexe no setor 2. Se `CONFIG_VERSION` mudar, as gravações antigas são ignoradas.
+A versão 2 trouxe as AlwaysOn: depois de instalar esse firmware, grave a configuração de novo pelo Pitwall.
 
 ## 7. UART
 
@@ -448,7 +474,7 @@ são lidos e aparecem como zero.
 
 | Quero | Onde |
 | --- | --- |
-| Mudar a mensagem CAN ou a lógica de uma saída | Pitwall, abas CAN Inputs e Outputs. Não precisa compilar |
+| Mudar a mensagem CAN ou a lógica de uma saída, inclusive das AlwaysOn | Pitwall, abas CAN Inputs e Outputs. Não precisa compilar |
 | Mudar o padrão de fábrica | `pdm_config.c`. Uma configuração já gravada na placa continua valendo |
 | Criar um campo novo na configuração | `pdm_config.h`, `PdmConfig_Check`, `CONFIG_VERSION` e o `electron/pdm/config.ts` do Pitwall |
 | Criar um comando novo na UART | `uart_link.c` (`LinkTask`) e a tabela do `Uart/README.md` |
@@ -472,6 +498,8 @@ Testado na placa, alimentada só pelo ST-Link, sem 12 V, sem cargas e com a CAN 
 - Telemetria sem pacote perdido, modo de teste e lista CAN.
 - 20 gravações seguidas da configuração pelo Pitwall, cerca de 0,6 s cada. Ela continua depois de reset e
   de atualizar o firmware.
+- AlwaysOn com condição: desligada até chegar o valor, liga e desliga nos limites, e continua assim depois de
+  um reset. O valor foi escrito direto na memória, sem passar pela CAN.
 - 4 gravações cortadas por reset: sempre ficou a anterior ou a nova, inteira.
 - CAN iniciando sozinha até 0,4 s depois de o barramento ficar livre, em 4 de 4 vezes.
 
