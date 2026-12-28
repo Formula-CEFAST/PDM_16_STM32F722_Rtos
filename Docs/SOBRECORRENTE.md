@@ -296,8 +296,8 @@ O aviso de curto ao +12 V também aparece, porque a tensão continua no pino com
 #### Resultado na placa
 
 Feito em 28/12/2026, na placa de bancada, sem 12 V e sem atuador. No lugar do potenciômetro foi usado um resistor
-fixo, de valor ainda não informado, ligado ao circuito de medição de uma smart switch por vez. Em cada posição, as
-quatro saídas ficaram a 50% por 3 s. **As quatro leituras chegam na saída certa.**
+fixo de 2k, do 3,3 V da Nucleo até o circuito de medição de uma smart switch por vez. Em cada posição, as quatro
+saídas ficaram a 50% por 3 s. Nesta placa, **só o circuito da U4 (servos) está soldado**. **As quatro leituras chegam na saída certa.**
 
 O firmware liga cada saída à sua leitura por esta tabela, em que 0 é o SW1
 ([output_protection.c](../Core/App/Saidas/output_protection.c)):
@@ -322,15 +322,16 @@ Na U4, quatro tentativas antes dessa não valeram, porque a ligação ainda esta
   **o aviso da PB14 não foi testado com tensão no pino**, só com corrente simulada.
 - **U1:** o aviso na PC7 foi falso. O SW3 parece ter guardado a carga do teste anterior: em cerca de 35 s, sem mexer
   em nada, caiu de 4095 para 4070.
-- **RSENSE:** parece estar montado só na U4, porque só o SW4 volta para perto de 0 sem o resistor. É uma hipótese:
-  falta conferir na placa.
-- **Entrada solta engana a proteção:** SW1, SW2 e SW3 subiram junto com o vizinho e deram curto falso ao +12 V. Sem
-  o RSENSE, uma saída pode até avisar sobrecorrente sem corrente nenhuma.
+- **RSENSE da U4:** as 728 contagens dão perto de 430 Ω, se o resistor estava do lado da smart switch. O esquemático
+  diz 500 Ω. É uma estimativa: falta medir com o multímetro.
+- **Entrada solta engana a proteção:** SW1, SW2 e SW3 não têm o circuito soldado nesta placa. Eles subiram junto com o
+  vizinho e deram curto falso ao +12 V. Sem o RSENSE, uma saída pode até avisar sobrecorrente sem corrente nenhuma.
 - **Trocas com a placa ligada:** da U4 até a U2, a placa não foi desligada entre as trocas. O certo é desligar antes.
 
 ## 7. O que falta
 
-- [ ] Conferir se o RSENSE da U1, da U2 e da U5 está montado. Sem ele, não ligue o modo que corta.
+- [ ] Conferir na placa oficial se o RSENSE das quatro está montado. Na de bancada, só o da U4 está. Sem ele, não ligue
+  o modo que corta.
 - [ ] Repetir a tensão no pino da PB14 acima de 4000 contagens, para ver o aviso.
 - [ ] Calibrar: `adc_zero` e `amps_per_count` de cada saída.
 - [ ] Confirmar o valor de cada RSENSE. Com 3,9k, o ADC chega ao máximo perto de 11,7 A. Com 500 Ω, perto de 91 A.
