@@ -23,7 +23,7 @@ Formato de cada comando da UART: [Uart/README.md](../Uart/README.md). Como atual
 
 ```mermaid
 flowchart LR
-    ECU["Megasquirt<br/>CAN 500 kbit/s<br/>PA11, PA12"] --> APP
+    ECU["Megasquirt<br/>CAN 1 Mbit/s<br/>PA11, PA12"] --> APP
     subgraph PDM["PDM, STM32F722"]
         BOOT["Bootloader<br/>32 KB"] --> APP["Aplicação<br/>FreeRTOS"]
         CFG[("Configuração<br/>setor 2 da Flash")] <--> APP
