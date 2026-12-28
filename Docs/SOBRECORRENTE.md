@@ -328,6 +328,22 @@ Na U4, quatro tentativas antes dessa não valeram, porque a ligação ainda esta
   vizinho e deram curto falso ao +12 V. Sem o RSENSE, uma saída pode até avisar sobrecorrente sem corrente nenhuma.
 - **Trocas com a placa ligada:** da U4 até a U2, a placa não foi desligada entre as trocas. O certo é desligar antes.
 
+#### Por que as leituras soltas sobem
+
+Para confirmar que o problema é a falta do circuito, o mesmo resistor de 2k foi ligado do circuito da U1 (ventoinha) ao
+GND, fazendo o papel do RSENSE. Medianas em contagens, com as saídas a 50% por 3 s e sem corrente nenhuma:
+
+| Leitura | Sem resistor no GND | 2k ao GND na U1 | Repetição |
+| --- | --- | --- | --- |
+| **SW1, ventoinha** | 450 | **4** | **4,5** |
+| SW2, bomba de combustível | 609 | 343 | 350 |
+| SW3, bomba de água | 579 | 123 | 137 |
+| SW4, servos (circuito soldado) | 8 | 8 | 8 |
+
+O SW1 foi para perto de 0, como o SW4, sem mudar o firmware. O SW2 e o SW3, ainda soltos, baixaram, mas não chegaram
+a 0. **A leitura alta sem corrente vem da falta do resistor ao GND.** Por que um pino solto acompanha os outros não foi
+medido: o provável é que ele fique com um resto da medida anterior, porque o mesmo ADC lê os quatro em sequência.
+
 #### Aviso dos servos (PB14) com limite menor
 
 Com o resistor de 2k, a U4 não chega às 4000 contagens. Por isso baixei o limite só da PB14, no modo só avisa, usando
