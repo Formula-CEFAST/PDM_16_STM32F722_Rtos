@@ -145,6 +145,19 @@ Exemplo: `01 010000 01 323032362d31322d3238 363037303635660000000000` é a vers�
 Campo novo só entra no fim, para o Pitwall antigo continuar lendo. Um firmware anterior a este comando não
 responde.
 
+## Tarefa travada
+
+Comando `0x19`, sem dados. Só lê. A resposta `0x99` tem 4 bytes:
+
+| Posição | Campo |
+| --- | --- |
+| 0 | Formato: 1 |
+| 1 | Tarefas paradas agora: bit 0 saídas, 1 servos, 2 leitura de corrente |
+| 2 | Tarefas que já pararam desde que a PDM ligou |
+| 3 | Mensagem 102 na CAN: 0 ainda não saiu, 1 saindo, 2 ninguém confirma |
+
+O comando `0x1A` só existe no firmware de teste com loopback. Veja [CAN.md](../Docs/CAN.md).
+
 ## Lista de mensagens CAN
 
 Comando `0x12`, com 1 byte: a posição inicial. A resposta `0x92` traz até 14 IDs. Repita com a

@@ -58,10 +58,11 @@ pode ser mudado pelo Pitwall.
 | Pasta | O que tem |
 | --- | --- |
 | `Core/App/Adc/` | Leitura das correntes e tensões |
-| `Core/App/Can/` | Recepção da CAN e lista de mensagens |
+| `Core/App/Can/` | Recepção e envio da CAN, e lista de mensagens |
 | `Core/App/Saidas/` | Lógica, PWM, relé, AlwaysOn e servos |
 | `Core/App/Config/` | Configuração padrão e gravação na Flash |
 | `Core/App/Uart/` | Comandos trocados com o PC |
+| `Core/App/Vigia/` | Tarefa que avisa quando outra trava |
 | `Core/App/BootProtocol/` | Formato das mensagens, igual na aplicação e no bootloader |
 | `Core/App/app_data` | Valores que as tarefas dividem |
 | `Bootloader/` | Bootloader e o programa de atualização |
@@ -94,6 +95,7 @@ flowchart TB
         I3["UART4: fim de recepção e envio"]
     end
     subgraph TASKS["Tarefas, da maior para a menor prioridade"]
+        T0["heartbeat, Realtime<br/>vigia e mensagens da CAN, a cada 100 ms"]
         T1["servoTask, High<br/>servos e ESC, a cada 10 ms"]
         T2["adcSwTask, High<br/>corrente das smart switches"]
         T3["defaultTask, Normal<br/>saídas e relé, a cada 10 ms"]
@@ -119,7 +121,8 @@ while (HAL_CAN_Start(&hcan1) != HAL_OK)
 }
 ```
 
-A PDM só recebe da CAN. O envio existe (`CANTaskApp`), mas está comentado em `freertos.c`.
+A tarefa vigia confere se as outras rodaram e envia o estado da PDM na mensagem 102. Ela só avisa. Bytes,
+regras e testes: [CAN.md](CAN.md).
 
 ## 4. Do CAN até a saída
 
@@ -393,6 +396,8 @@ A resposta repete a sequência e soma `0x80` ao comando.
 | `0x16` | Rearmar uma saída cortada ou limpar o histórico | `protection_link.c` |
 | `0x17` | Corrente simulada, só no firmware de teste | `current_sim.c` |
 | `0x18` | Versão do firmware | `version_link.c` |
+| `0x19` | Tarefa travada | `heartbeat_link.c` |
+| `0x1A` | Testes da CAN, só no firmware com loopback | `can_test.c` |
 
 ```mermaid
 flowchart LR
@@ -554,6 +559,7 @@ são lidos e aparecem como zero.
 | Mudar o padrão de fábrica | `pdm_config.c`. Uma configuração já gravada na placa continua valendo |
 | Criar um campo novo na configuração | `pdm_config.h`, `PdmConfig_Check`, `CONFIG_VERSION` e o `electron/pdm/config.ts` do Pitwall |
 | Criar um comando novo na UART | `uart_link.c` (`LinkTask`) e a tabela do `Uart/README.md` |
+| Mudar o que a PDM envia pela CAN | `pdm_messages.c` e a tabela do `Docs/CAN.md` |
 | Mudar o número da versão | `Core/App/version.h` |
 | Mudar pino, timer ou sensor de uma saída | `driver_cfg.c` e `outputMap`, em `output_control.c` |
 
@@ -563,6 +569,7 @@ Testes no PC, sem a placa (Python e `gcc`):
 python Testes/test_output_logic.py
 python Testes/test_telemetry.py
 python Testes/Simulacao/simular.py
+python Testes/Placa/test_can.py --virtual
 python Bootloader/Tests/test_host.py
 ```
 
@@ -582,18 +589,21 @@ Testado na placa, alimentada só pelo ST-Link, sem 12 V, sem cargas e com a CAN 
 - 4 gravações cortadas por reset: sempre ficou a anterior ou a nova, inteira.
 - CAN iniciando sozinha até 0,4 s depois de o barramento ficar livre, em 4 de 4 vezes.
 
-Versão do firmware, testada no PC em 28/12/2026, sem gravar na placa:
+Versão do firmware, em 28/12/2026:
 
 | Teste | Resultado |
 | --- | --- |
 | Bytes da resposta: data do CMake e do compilador, commit vazio e comprido | Certo |
 | Compilação ARM normal, de teste e sem o `pdm_build_info.h`, como no CubeIDE | As três compilam |
 | Pitwall novo com PDM simulada, que responde os bytes gerados pelo código C | `1.0.0`, `607065f + mudanças sem commit`, `28/12/2026` |
+| Placa de bancada com o firmware `34b96a1`: comando `0x18` | 10 de 10 respostas certas |
+| A mesma placa: bootloader e configuração | Iguais, comparados na Flash antes e depois |
+| A mesma placa: telemetria por 15 s | 151 pacotes, 0 perdidos, 0 com erro |
+| Pitwall novo e Pitwall 0.2.0 com esse firmware | 57 pacotes cada, 0 perdidos. Só o novo mostra a versão |
 | Pitwall novo com a placa de bancada, ainda com o firmware antigo | `sem identificação`, 59 pacotes, 0 perdidos |
 
 Ainda falta:
 
-- [ ] Gravar o firmware com o comando `0x18` e ler a versão na placa.
 - [ ] Desligar e ligar a energia de verdade com uma configuração gravada.
 - [ ] Placa oficial com 12 V, cargas e a CAN do carro.
 - [ ] Conferir no carro o byte dos CAN outputs: o código antigo lia o byte 1 da 1572, e o novo lê o byte 2.
