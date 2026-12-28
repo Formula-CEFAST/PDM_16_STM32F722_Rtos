@@ -32,6 +32,7 @@
 #include "Adc/adc_manager.h"
 #include "Saidas/output_control.h"
 #include "Uart/uart_link.h"
+#include "Vigia/heartbeat.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -144,6 +145,7 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   UartLink_Init();
+  Heartbeat_Start();
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -173,6 +175,7 @@ void StartDefaultTask(void *argument)
 	  OutputTask(argument);
 	 // Actuator_SelfCheck(0);
 	  HAL_GPIO_WritePin(Alternator_Relay_GPIO_Port, Alternator_Relay_Pin,genericPWMDuty[7]);
+	  Heartbeat_Alive(HEARTBEAT_OUTPUTS);
     osDelay(10);
   }
   /* USER CODE END StartDefaultTask */
@@ -193,8 +196,6 @@ void StartTask02(void *argument)
   /* Infinite loop */
   for(;;)
   {
-	 // CANTaskApp();
-
     osDelay(100);
   }
   /* USER CODE END StartTask02 */
@@ -217,6 +218,7 @@ void ServoTask(void *argument)
   {
 
 	  Servos_Update();
+	  Heartbeat_Alive(HEARTBEAT_SERVOS);
 
     osDelay(10);
   }

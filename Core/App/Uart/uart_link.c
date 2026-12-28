@@ -16,7 +16,9 @@
 #include "config_link.h"
 #include "protection_link.h"
 #include "version_link.h"
+#include "heartbeat_link.h"
 #include "current_sim.h"
+#include "can_test.h"
 #include "main.h"
 #include "cmsis_os.h"
 #include "FreeRTOS.h"
@@ -78,6 +80,14 @@ bool UartLink_Send(uint8_t command, uint16_t sequence, const uint8_t *payload, u
     txBusy = true;
     SET_BIT(UART4->CR1, USART_CR1_TXEIE);
     return true;
+}
+
+void UartLink_SetUrgent(bool urgent)
+{
+    const UBaseType_t priority = urgent ? (UBaseType_t)osPriorityHigh7 : (UBaseType_t)osPriorityLow;
+
+    if (uxTaskPriorityGet(linkTask) != priority)
+        vTaskPrioritySet(linkTask, priority);
 }
 
 void UartLink_WaitSent(void)
@@ -144,9 +154,15 @@ static void LinkTask(void *argument)
                 ProtectionLink_OnRequest(&request);
             else if (request.command == VERSION_COMMAND)
                 VersionLink_OnRequest(&request);
+            else if (request.command == HEARTBEAT_COMMAND)
+                HeartbeatLink_OnRequest(&request);
 #ifdef PDM_CORRENTE_SIMULADA
             else if (request.command == CURRENT_SIM_COMMAND)
                 CurrentSim_OnRequest(&request);
+#endif
+#ifdef PDM_CAN_LOOPBACK
+            else if (request.command == CAN_TEST_COMMAND)
+                CanTest_OnRequest(&request);
 #endif
             else if (request.command == BOOT_CMD_RESET)
                 BootService_OnResetRequest(&request);

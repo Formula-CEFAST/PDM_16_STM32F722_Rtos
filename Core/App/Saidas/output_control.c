@@ -14,6 +14,7 @@
 #include "output_protection.h"
 #include "Adc/adc_manager.h"
 #include "Config/config_store.h"
+#include "Can/pdm_messages.h"
 
 
 #define SOFTSTART_STEP_PERCENT 1u
@@ -453,6 +454,20 @@ void Actuator_SelfCheck_Service(void)
         }
     }
 }
+uint8_t Outputs_GetPins(void)
+{
+    uint8_t on = 0u;
+
+    if (__HAL_TIM_GET_COMPARE(&htim3, TIM_CHANNEL_2) != 0u)  on |= PDM_ON_PC7;
+    if (__HAL_TIM_GET_COMPARE(&htim3, TIM_CHANNEL_1) != 0u)  on |= PDM_ON_PC6;
+    if (__HAL_TIM_GET_COMPARE(&htim12, TIM_CHANNEL_1) != 0u) on |= PDM_ON_PB14;
+    if (__HAL_TIM_GET_COMPARE(&htim3, TIM_CHANNEL_3) != 0u)  on |= PDM_ON_PC8;
+    if ((BUCK_2_GPIO_Port->ODR & BUCK_2_Pin) != 0u)          on |= PDM_ON_PB12;
+    if (__HAL_TIM_GET_COMPARE(&htim12, TIM_CHANNEL_2) != 0u) on |= PDM_ON_PB15;
+    if ((Alternator_Relay_GPIO_Port->ODR & Alternator_Relay_Pin) != 0u) on |= PDM_ON_PC12;
+    return on;
+}
+
 // ================= OUTPUT TASK =================
 
 

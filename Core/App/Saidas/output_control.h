@@ -18,6 +18,9 @@ void Outputs_LoadConfig(void);
 void OutputManager_Init(void);
 void OutputTask(void *argument);
 
+/* O que esta ligado nos pinos agora: PDM_ON_ em Can/pdm_messages.h. */
+uint8_t Outputs_GetPins(void);
+
 // Optional helpers
 void Outputs_Update(void);
 /* Troca a configuracao em uso. Depois da partida, so com as saidas desligadas. */

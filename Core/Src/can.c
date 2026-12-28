@@ -44,7 +44,7 @@ void MX_CAN1_Init(void)
   hcan1.Init.TimeSeg1 = CAN_BS1_6TQ;
   hcan1.Init.TimeSeg2 = CAN_BS2_1TQ;
   hcan1.Init.TimeTriggeredMode = DISABLE;
-  hcan1.Init.AutoBusOff = DISABLE;
+  hcan1.Init.AutoBusOff = ENABLE;
   hcan1.Init.AutoWakeUp = DISABLE;
   hcan1.Init.AutoRetransmission = DISABLE;
   hcan1.Init.ReceiveFifoLocked = DISABLE;
@@ -54,6 +54,12 @@ void MX_CAN1_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN CAN1_Init 2 */
+#ifdef PDM_CAN_LOOPBACK
+  /* Firmware de teste: a CAN recebe o que ela mesma envia e nao toca nos fios. */
+  hcan1.Init.Mode = CAN_MODE_SILENT_LOOPBACK;
+  if (HAL_CAN_Init(&hcan1) != HAL_OK)
+    Error_Handler();
+#endif
 
   /* USER CODE END CAN1_Init 2 */
 

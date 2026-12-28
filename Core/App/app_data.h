@@ -63,7 +63,6 @@ typedef enum {
 } output_mode_t;
 
 extern output_mode_t outputMode[8];
-extern uint16_t flagCan;
 
 // Other system values
 extern uint16_t tensaoBatMega;

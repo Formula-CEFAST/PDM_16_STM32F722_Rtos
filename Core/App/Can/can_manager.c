@@ -8,16 +8,14 @@
 
 #include "can_manager.h"
 #include "can_monitor.h"
+#include "can_tx.h"
 #include "Saidas/output_logic.h"
+#include "Uart/can_test.h"
 // ===== External FDCAN handle from CubeMX =====
 
 extern CAN_HandleTypeDef hcan1;
 CAN_RxHeaderTypeDef rxHeader;
-CAN_TxHeaderTypeDef txHeader;
 uint8_t rxData[8];
-  uint8_t txData[8];
-osMessageQueueId_t canRxQueue;
-uint32_t txMailBox;
 
 // ================= INIT =================
 
@@ -49,78 +47,9 @@ void CAN_Manager_Init(void)
 	    HAL_CAN_Init(&hcan1);
 	  }
 	 HAL_CAN_ActivateNotification(&hcan1, CAN_IT_RX_FIFO0_MSG_PENDING);
+	 CanTx_Enable();
 
 }
-
-
- void SendCanFrame(uint16_t id,
-                         uint16_t v1,
-                         uint16_t v2,
-                         uint16_t v3,
-                         uint16_t v4)
-{
-    txHeader.StdId = id;
-    txHeader.ExtId = 0;
-    txHeader.IDE = CAN_ID_STD;
-    txHeader.RTR = CAN_RTR_DATA;
-    txHeader.DLC = 8;
-    txHeader.TransmitGlobalTime = DISABLE;
-
-    txData[0] = (v1 >> 8) & 0xFF;
-    txData[1] = v1 & 0xFF;
-
-    txData[2] = (v2 >> 8) & 0xFF;
-    txData[3] = v2 & 0xFF;
-
-    txData[4] = (v3 >> 8) & 0xFF;
-    txData[5] = v3 & 0xFF;
-
-    txData[6] = (v4 >> 8) & 0xFF;
-    txData[7] = v4 & 0xFF;
-
-    if(HAL_CAN_GetTxMailboxesFreeLevel(&hcan1) > 0)
-    {
-        HAL_CAN_AddTxMessage(&hcan1,
-                             &txHeader,
-                             txData,
-                             &txMailBox);
-    }
-}
-
-
-
-// ================= CAN TASK =================
-
-void CANTaskApp(void)
-{
-    static uint8_t counter = 0;
-    static uint8_t slowFrame = 0;
-
-    if (txMailBox > 3)
-    {
-        HAL_CAN_AbortTxRequest(&hcan1,
-                               CAN_TX_MAILBOX0 |
-                               CAN_TX_MAILBOX1 |
-                               CAN_TX_MAILBOX2);
-
-        hcan1.ErrorCode = 0;
-    }
-
-
-  // osDelay(2);
-   SendCanFrame(101,
-                   adcData.smartswitch3_current[0],
-                   adcData.smartswitch4_current[0],
-				   	flagCan,
-                   adcData.smartswitch4_current[0]);
-
-    // ID 101
-
-
-
-
-}
-
 
 void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
 
@@ -131,6 +60,9 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
 	                                                 : rxHeader.StdId;
 
 	CanMonitor_OnFrame(&rxHeader, rxData);
+#ifdef PDM_CAN_LOOPBACK
+	CanTest_OnFrame(id, rxData);
+#endif
 	if (rxHeader.RTR == CAN_RTR_DATA)
 		OutputLogic_OnFrame(id, rxData, (uint8_t)rxHeader.DLC);
 

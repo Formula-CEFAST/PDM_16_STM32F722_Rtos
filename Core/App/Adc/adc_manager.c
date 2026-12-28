@@ -11,6 +11,7 @@
  */
 #include "app_data.h"
 #include "adc_manager.h"
+#include "Vigia/heartbeat.h"
 #include "stm32f7xx_ll_adc.h"
 
 extern ADC_HandleTypeDef hadc1;
@@ -389,6 +390,7 @@ static void ADC_SW_Task(void *argument)
         {
             ADC_SW_CloseCycle((uint8_t)(adcSwFill ^ 1u));
             adcSwPending = 0u;
+            Heartbeat_Alive(HEARTBEAT_ADC);
         }
     }
 }

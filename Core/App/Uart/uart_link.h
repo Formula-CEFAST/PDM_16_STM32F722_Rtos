@@ -12,6 +12,9 @@ bool UartLink_Send(uint8_t command, uint16_t sequence, const uint8_t *payload, u
 
 bool UartLink_IsBusy(void);
 
+/* true: a UART passa na frente das outras tarefas, para responder mesmo com uma delas presa. */
+void UartLink_SetUrgent(bool urgent);
+
 /* Espera o ultimo bit sair do pino. */
 void UartLink_WaitSent(void);
 

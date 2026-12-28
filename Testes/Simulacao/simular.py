@@ -15,7 +15,8 @@ ROOT = HERE.parents[1]
 APP = ROOT / "Core" / "App"
 OUT = ROOT / "build" / "simulacao"    # fora do git
 SOURCES = ("Adc/adc_manager.c", "app_data.c", "Config/pdm_config.c", "Saidas/output_control.c",
-           "Saidas/output_logic.c", "Saidas/output_protection.c", "Saidas/overcurrent.c", "Saidas/driver_cfg.c")
+           "Saidas/output_logic.c", "Saidas/output_protection.c", "Saidas/overcurrent.c", "Saidas/driver_cfg.c",
+           "Vigia/heartbeat.c")
 
 # arquivo, título, limite em A, máximo que o ADC mede em A, topo do eixo
 CHARTS = (
