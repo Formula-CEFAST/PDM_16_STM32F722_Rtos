@@ -29,8 +29,9 @@ typedef struct
     uint8_t  counter;
 } Stats;
 
-_Static_assert(PDM_CAN_CURRENTS_ID == PDM_CAN_STATUS_ID + 1u, "stats usa os dois IDs seguidos");
-static Stats stats[2];                 /* 102 e 103; so a interrupcao da CAN escreve, menos no CLEAR */
+#define MEASURED 3u
+static const uint16_t measuredId[MEASURED] = { PDM_CAN_STATUS_ID, PDM_CAN_CURRENTS_ID, PDM_CAN_BOARD_ID };
+static Stats stats[MEASURED];          /* so a interrupcao da CAN escreve, menos no CLEAR */
 static volatile uint8_t heldTasks;
 static volatile uint32_t heldSince;
 static volatile uint8_t shorts;
@@ -47,10 +48,13 @@ bool CanTest_IsHeld(uint32_t task)
 
 void CanTest_OnFrame(uint32_t id, const uint8_t data[8])
 {
-    if (id != PDM_CAN_STATUS_ID && id != PDM_CAN_CURRENTS_ID)
+    uint32_t i = 0u;
+    while (i < MEASURED && measuredId[i] != id)
+        ++i;
+    if (i == MEASURED)
         return;
 
-    Stats *const s = &stats[id - PDM_CAN_STATUS_ID];
+    Stats *const s = &stats[i];
     const uint32_t now = HAL_GetTick();
     if (s->frames > 0u)
     {
@@ -70,7 +74,8 @@ void CanTest_OnFrame(uint32_t id, const uint8_t data[8])
 static void Clear(void)
 {
     memset(stats, 0, sizeof(stats));
-    stats[0].minMs = stats[1].minMs = UINT16_MAX;
+    for (uint32_t i = 0u; i < MEASURED; ++i)
+        stats[i].minMs = UINT16_MAX;
 }
 
 /* Pedidos:
@@ -78,14 +83,14 @@ static void Clear(void)
    1 curtos           soma estes curtos com o +12 V (bit n = SWn+1)
    2 ID (u16), 8 bytes  envia esta mensagem, que volta como se fosse da Megasquirt
    3                  zera as medidas
-   4                  le: estado, MCR, BTR e ESR da CAN (u32), e de 102 e 103 (u16): mensagens,
+   4                  le: estado, MCR, BTR e ESR da CAN (u32), e de 102, 103 e 105 (u16): mensagens,
                       menor e maior intervalo, saltos do contador */
 void CanTest_OnRequest(const Boot_FrameView *request)
 {
     static CanTx_Slot slot;
     const uint8_t *const p = request->payload;
     const uint16_t length = request->payload_length;
-    uint8_t response[1u + 12u + 16u] = { STATUS_OK };
+    uint8_t response[1u + 12u + 8u * MEASURED] = { STATUS_OK };
     uint16_t size = 1u;
 
     if (length == 2u && p[0] == ACTION_HOLD && p[1] < (1u << HEARTBEAT_TASKS))
@@ -112,7 +117,7 @@ void CanTest_OnRequest(const Boot_FrameView *request)
         const uint32_t registers[3] = { hcan1.Instance->MCR, hcan1.Instance->BTR, hcan1.Instance->ESR };
         memcpy(&response[1], registers, sizeof(registers));
         taskENTER_CRITICAL();
-        for (uint32_t i = 0u; i < 2u; ++i)
+        for (uint32_t i = 0u; i < MEASURED; ++i)
         {
             const uint16_t values[4] = { stats[i].frames, stats[i].minMs, stats[i].maxMs, stats[i].skipped };
             memcpy(&response[13u + 8u * i], values, sizeof(values));

@@ -1,4 +1,4 @@
-/* Bytes das mensagens 102 e 103 e a conta que a Megasquirt faz com eles. Rodado pelo test_output_logic.py. */
+/* Bytes das mensagens 102, 103, 105 e 109 e a conta que a Megasquirt faz com eles. Rodado pelo test_output_logic.py. */
 
 #include "Can/pdm_messages.h"
 #include "Saidas/overcurrent.h"
@@ -55,6 +55,27 @@ int main(void)
     assert(PdmMessages_DeciAmps(4095.0f, 0u, 0.0f) == 0u);        /* sem calibracao */
     assert(PdmMessages_DeciAmps(4095.0f, 0u, 1000.0f) == 65535u);
     assert(PdmMessages_DeciAmps(NAN, 0u, 1.0f) == 0u);
+
+    /* 105: a Megasquirt le a temperatura como B2S. */
+    PdmMessages_Board(41.26f, 3.3f, 3725999u, data);
+    assert(memcmp(data, (const uint8_t[]){ 0x01u, 0x9Du, 0x0Cu, 0xE4u, 0x0Eu, 0x8Du, 0u, 0u }, 8u) == 0);
+    for (int32_t t = -400; t <= 1250; ++t)          /* -40,0 a 125,0 C */
+    {
+        PdmMessages_Board((float)t / 10.0f, 3.0f, 0u, data);
+        assert((int16_t)((data[0] << 8) | data[1]) == t && Ms3(data, 2, 2, 1.0, 1000.0, 0.0) == 3.0);
+    }
+    PdmMessages_Board(1e9f, -1.0f, 65535000u, data);
+    assert(memcmp(data, (const uint8_t[]){ 0x7Fu, 0xFFu, 0u, 0u, 0xFFu, 0xFFu, 0u, 0u }, 8u) == 0);
+    PdmMessages_Board(-1e9f, 1e9f, UINT32_MAX, data);
+    assert(memcmp(data, (const uint8_t[]){ 0x80u, 0u, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0u, 0u }, 8u) == 0);
+    PdmMessages_Board(NAN, NAN, 999u, data);
+    assert(memcmp(data, (const uint8_t[8]){ 0u }, 8u) == 0);
+
+    /* 109: um byte por valor, cada um no seu lugar, e nunca da a volta. */
+    const uint16_t alwaysOn[6] = { 1u, 20u, 254u, 255u, 256u, 65535u };
+    PdmMessages_AlwaysOn(alwaysOn, data);
+    assert(memcmp(data, (const uint8_t[]){ 1u, 20u, 254u, 255u, 255u, 255u, 0u, 0u }, 8u) == 0);
+    assert(fabs(Ms3(data, 1, 1, 1.0, 10.0, 0.0) - 2.0) < 1e-9);
     puts("mensagens da PDM: ok");
     return 0;
 }

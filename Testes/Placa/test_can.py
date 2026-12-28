@@ -18,16 +18,16 @@ from test_sobrecorrente import HIGH, NORMAL, PINS, PROTECT, WARN, Board, Report,
 
 CAN_LIST, VERSION, HEARTBEAT, CAN_TEST = 0x12, 0x18, 0x19, 0x1A
 HOLD, SHORTS, SEND, CLEAR, READ = 0, 1, 2, 3, 4
-STATUS_ID, CURRENTS_ID = 102, 103
+STATUS_ID, CURRENTS_ID, BOARD_ID = 102, 103, 105
 EXTENDED = 0x80000000
 GENERAL = ("normal", "aviso", "cortada", "bloqueada", "tarefa parada")
 ON_BIT = {"PC7": 0x01, "PC6": 0x02, "PB14": 0x14, "PC8": 0x08}      # a PB12 acompanha a PB14
 RELAY_BIT = 0x40
 
 
-def ms3(data, offset, size, multiply=1, divide=1, add=0):
-    """A conta da tela "CAN Receiving" da MS3. B1U = 1 byte, B2U = 2 bytes, o mais alto primeiro."""
-    return int.from_bytes(data[offset:offset + size], "big") * multiply / divide + add
+def ms3(data, offset, size, multiply=1, divide=1, add=0, signed=False):
+    """A conta da tela "CAN Receiving" da MS3. B1U = 1 byte, B2U = 2 bytes, B2S = com sinal, o mais alto primeiro."""
+    return int.from_bytes(data[offset:offset + size], "big", signed=signed) * multiply / divide + add
 
 
 class CanBoard(Board):
@@ -69,7 +69,7 @@ class CanBoard(Board):
     def stats(self):
         reply = self.can_test(READ)
         registers = struct.unpack_from("<3I", reply, 1)
-        return registers, struct.unpack_from("<4H", reply, 13), struct.unpack_from("<4H", reply, 21)
+        return registers, *(struct.unpack_from("<4H", reply, at) for at in (13, 21, 29))
 
 
 def show(data):
@@ -83,7 +83,7 @@ def format_and_timing(board, report):
                f"MCR 0x{mcr:08X}, BTR 0x{btr:08X}", btr >> 30 == 3 and mcr & 0x50 == 0x50)
 
     messages = board.messages()
-    for can_id in (STATUS_ID, CURRENTS_ID):
+    for can_id in (STATUS_ID, CURRENTS_ID, BOARD_ID):
         size, data = messages.get(can_id, (0, b""))[:2]
         report.add(f"Mensagem {can_id}", "ID padrão de 11 bits, 8 bytes", f"{size} bytes: {data.hex(' ')}",
                    size == 8 and can_id | EXTENDED not in messages)
@@ -92,9 +92,20 @@ def format_and_timing(board, report):
                f"{show(data)}, versão {data[6]}.{data[7]}", data[1:6] == bytes(5) and data[6:8] == version[1:3])
     report.add("103 sem calibração", "zero", messages[CURRENTS_ID][1].hex(" "), messages[CURRENTS_ID][1] == bytes(8))
 
+    board.run(1.1)                       # uma 105 nova
+    t, data = board.fresh(), board.messages()[BOARD_ID][1]
+    celsius, volts, seconds = ms3(data, 0, 2, divide=10, signed=True), ms3(data, 2, 2, divide=1000), ms3(data, 4, 2)
+    report.add("105 igual à telemetria", f"{t.mcu_temp_c} °C, {t.vdda_mv / 1000} V, {t.uptime_ms // 1000} s",
+               f"pela conta da MS3: {celsius} °C, {volts} V, {seconds:.0f} s; bytes {data.hex(' ')}",
+               abs(celsius - t.mcu_temp_c) <= 3 and abs(volts - t.vdda_mv / 1000) <= 0.02
+               and 0 <= t.uptime_ms / 1000 - seconds <= 2.5 and data[6:] == bytes(2))
+
     board.can_test(CLEAR)
     board.run(10)
     _, *both = board.stats()
+    *both, (frames, shortest, longest, _) = both
+    report.add("Intervalo da 105, 10 s", "1 s, de 995 a 1005 ms", f"{frames} mensagens, {shortest} a {longest} ms",
+               9 <= frames <= 11 and shortest >= 995 and longest <= 1005)
     for can_id, (frames, shortest, longest, skipped) in zip((STATUS_ID, CURRENTS_ID), both):
         report.add(f"Intervalo da {can_id}, 10 s", "100 ms, de 95 a 105, contador sempre somando 1",
                    f"{frames} mensagens, {shortest} a {longest} ms, {skipped} saltos",
@@ -208,7 +219,7 @@ def test(port, folder):
     if not board.wait(lambda t: True, 3):
         raise RuntimeError("Sem telemetria. Confira a porta, os fios e o firmware")
     board.can_test(HOLD, 0)
-    board.run(0.5)                       # as primeiras mensagens
+    board.run(1.2)                       # as primeiras mensagens
     original = board.read_config()
     (folder / "configuracao_original.bin").write_bytes(original)
     try:

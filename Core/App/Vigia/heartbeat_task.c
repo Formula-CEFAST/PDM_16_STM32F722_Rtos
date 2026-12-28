@@ -69,14 +69,29 @@ static void SendCurrents(void)
 }
 #endif
 
+static void SendBoard(void)
+{
+    static CanTx_Slot slot;
+    uint8_t data[8];
+
+    PdmMessages_Board(adcData.temperature, adcData.vref, HAL_GetTick(), data);
+    CanTx_Send(&slot, PDM_CAN_BOARD_ID, data);
+}
+
 void Heartbeat_Lap(void)
 {
+    static uint8_t lap;
     const uint8_t stopped = Heartbeat_Check();
 
     SendStatus(stopped);
 #if PDM_CAN_SEND_CURRENTS
     SendCurrents();
 #endif
+    if (++lap >= PDM_CAN_SLOW_LAPS)
+    {
+        lap = 0u;
+        SendBoard();
+    }
     /* Uma tarefa presa em um laco nao deixaria a UART, de prioridade baixa, contar isso ao PC. */
     UartLink_SetUrgent(stopped != 0u);
 }

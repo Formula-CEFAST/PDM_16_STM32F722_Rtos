@@ -5,11 +5,14 @@
 #include <stdint.h>
 
 /* Mensagens que a PDM envia pela CAN. ID padrao de 11 bits, 8 bytes, 2 bytes = o mais alto primeiro,
-   como a Megasquirt le (B2U). Sem HAL, para testar no PC. */
+   como a Megasquirt le (B2U e B2S). Sem HAL, para testar no PC. */
 
 #define PDM_CAN_STATUS_ID    102u      /* decimal */
 #define PDM_CAN_CURRENTS_ID  103u
-#define PDM_CAN_PERIOD_MS    100u
+#define PDM_CAN_BOARD_ID     105u
+#define PDM_CAN_ALWAYS_ON_ID 109u      /* ainda nao enviada: falta ler as AlwaysOn e calibrar */
+#define PDM_CAN_PERIOD_MS    100u      /* 102 e 103 */
+#define PDM_CAN_SLOW_LAPS    10u       /* a 105 sai uma vez a cada 10 voltas: 1 s */
 
 /* As correntes so saem depois da calibracao: antes dela a PDM nao sabe converter para amperes.
    Calibrou os sensores? Troque 0 por 1. O firmware de teste com loopback sempre envia. */
@@ -20,6 +23,7 @@
 #endif
 
 #define PDM_MESSAGE_OUTPUTS  4u        /* PC7, PC6, PB14, PC8 */
+#define PDM_MESSAGE_ALWAYS_ON 6u       /* PA8, PA9, PA10, PB13, PC11, sensores */
 
 typedef enum
 {
@@ -51,5 +55,11 @@ uint16_t PdmMessages_DeciAmps(float counts, uint16_t zero, float amps_per_count)
 
 /* PC7, PC6, PB14, PC8. */
 void PdmMessages_Currents(const uint16_t deciAmps[PDM_MESSAGE_OUTPUTS], uint8_t data[8]);
+
+/* Placa: temperatura do chip em 0,1 C (com sinal), 3,3 V em mV e tempo ligada em segundos. */
+void PdmMessages_Board(float celsius, float volts, uint32_t uptimeMs, uint8_t data[8]);
+
+/* PA8, PA9, PA10, PB13, PC11 e sensores, um byte cada, em 0,1 A. Acima de 25,5 A fica em 255. */
+void PdmMessages_AlwaysOn(const uint16_t deciAmps[PDM_MESSAGE_ALWAYS_ON], uint8_t data[8]);
 
 #endif /* APP_PDM_MESSAGES_H_ */

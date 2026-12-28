@@ -148,6 +148,8 @@ void Placa_Start(void)
     BootReceiver_Init(&receiver);
     Outputs_LoadConfig();
     OutputManager_Init();
+    adcData.temperature = -12.5f;                  /* negativa, para testar o sinal */
+    adcData.vref = 3.297f;
     CAN_Manager_Init();
 }
 

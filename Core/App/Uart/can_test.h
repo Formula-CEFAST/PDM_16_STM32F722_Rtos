@@ -18,7 +18,7 @@
 
 void CanTest_OnRequest(const Boot_FrameView *request);
 
-/* Chame em toda mensagem recebida: mede o intervalo e o contador da 102 e da 103. */
+/* Chame em toda mensagem recebida: mede o intervalo e o contador das mensagens da PDM. */
 void CanTest_OnFrame(uint32_t id, const uint8_t data[8]);
 
 uint8_t CanTest_FakeShorts(void);
