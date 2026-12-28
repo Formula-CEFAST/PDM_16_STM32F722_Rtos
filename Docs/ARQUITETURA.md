@@ -204,22 +204,8 @@ bloquear fica em [overcurrent.c](../Core/App/Saidas/overcurrent.c).
 | PB14 e PB12 | Servos | SW4, só a corrente da PB14 |
 | PC8 | Ventoinha | SW1 |
 
-Os ajustes ficam na configuração, por saída:
-
-| Campo | Para que serve | Padrão |
-| --- | --- | --- |
-| `protection` | Desligada, só avisa, ou corta a saída | Só avisa |
-| `max_current` | Limite, em ampères | 20, 6, 20 e 10 A (PC7, PC6, PB14, PC8) |
-| `amps_per_count`, `adc_zero` | Calibração do sensor | 0, sem calibração |
-| `start_ms` | Tolera a corrente de partida | 1500 ms com soft start, 500 ms sem |
-| `trip_ms` | Tempo acima do limite até cortar | 100 ms |
-| `retry_delay_ms`, `max_retry` | Espera e tentativas. 255 = para sempre | 1000 ms e 3. Bomba de combustível: 255 |
-
-**O padrão só avisa e não desliga nada.** Cortar exige `max_current` e `amps_per_count` preenchidos. Sem
-calibração, só o ADC no máximo conta como corrente alta. A partida com soft start precisa de mais de 1000 ms,
-que é a duração da rampa: a corrente continua alta até o motor ganhar velocidade.
-
-Uma saída bloqueada volta com o comando desligado por 1 s, com o botão Rearmar do Pitwall ou ao religar a PDM.
+**O padrão só avisa e não desliga nada.** As regras, os ajustes, os testes e os resultados estão em
+[SOBRECORRENTE.md](SOBRECORRENTE.md).
 
 ## 5. Configuração
 
@@ -405,6 +391,7 @@ A resposta repete a sequência e soma `0x80` ao comando.
 | `0x12` | Lista de mensagens CAN | `can_list.c` |
 | `0x13`, `0x14`, `0x15` | Ler, enviar e gravar a configuração | `config_link.c` |
 | `0x16` | Rearmar uma saída cortada ou limpar o histórico | `protection_link.c` |
+| `0x17` | Corrente simulada, só no firmware de teste | `current_sim.c` |
 
 ```mermaid
 flowchart LR

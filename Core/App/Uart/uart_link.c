@@ -15,6 +15,7 @@
 #include "can_list.h"
 #include "config_link.h"
 #include "protection_link.h"
+#include "current_sim.h"
 #include "main.h"
 #include "cmsis_os.h"
 #include "FreeRTOS.h"
@@ -140,6 +141,10 @@ static void LinkTask(void *argument)
                 ConfigLink_OnSave(&request);
             else if (request.command == PROTECTION_COMMAND)
                 ProtectionLink_OnRequest(&request);
+#ifdef PDM_CORRENTE_SIMULADA
+            else if (request.command == CURRENT_SIM_COMMAND)
+                CurrentSim_OnRequest(&request);
+#endif
             else if (request.command == BOOT_CMD_RESET)
                 BootService_OnResetRequest(&request);
         }

@@ -1,0 +1,279 @@
+# Proteção de sobrecorrente
+
+A PDM mede a corrente de quatro saídas, desliga a que passar do limite, tenta de novo e, se o defeito continuar,
+bloqueia. Uma saída com problema não mexe nas outras.
+
+| Etapa | Situação |
+| --- | --- |
+| 1. Lógica, testada no PC | Pronta |
+| 2. Ligada às saídas do firmware | Pronta |
+| 3. Ajustes na configuração e tela no Pitwall | Pronta |
+| 4. Placa sem atuador, com corrente simulada | Teste pronto e conferido no PC. **Falta rodar na placa** |
+| 5. Cargas de verdade e ajuste dos limites | Falta. Depende da calibração dos sensores |
+
+**O padrão de fábrica só avisa, sem desligar nada.** Cortar exige a calibração.
+
+## 1. O que é protegido
+
+| Saída | Atuador | Leitura | Pino do ADC |
+| --- | --- | --- | --- |
+| PC7 | Bomba de água | SW3 | PC4 |
+| PC6 | Bomba de combustível | SW2 | PA7 |
+| PB14 e PB12 | Servos | SW4 | PA6 |
+| PC8 | Ventoinha | SW1 | PB0 |
+
+A tabela está em [output_protection.c](../Core/App/Saidas/output_protection.c):
+
+```c
+static const uint8_t senseOf[PROTECTED_OUTPUTS] =
+{
+    [OUT_PC7]  = 2u,
+    [OUT_PC6]  = 1u,
+    [OUT_PB14] = 3u,
+    [OUT_PC8]  = 0u,
+};
+```
+
+Não cobre a corrente da PB12 (ela só desliga junto com a PB14), as AlwaysOn, o relé do alternador, nem duty
+abaixo de uns 7%, curto demais para o ADC ler.
+
+## 2. Como a corrente vira corte
+
+```mermaid
+flowchart LR
+    ADC["ADC2<br/>mediana de cada<br/>período de 10 ms"] --> READ["ReadCurrents"]
+    READ --> PROT["output_protection.c<br/>leitura de cada saída"]
+    CFG["Configuração<br/>limite, tempos, modo"] --> PROT
+    PROT --> OC["overcurrent.c<br/>decide"]
+    OC --> CUT["Protect<br/>PWM = 0"]
+    OC --> TEL["Telemetria<br/>e Pitwall"]
+```
+
+Tudo roda na tarefa das saídas, a cada 10 ms. O corte é o último passo antes do timer, então vale para a CAN, a
+lógica e o modo de teste ([output_control.c](../Core/App/Saidas/output_control.c)):
+
+```c
+if (OutputProtection_Update(output, pwm > 0u, readable))
+{
+    canSoftStartActive[outputMap[i].channel] = false;      /* religa pela rampa */
+    return 0u;
+}
+return OutputProtection_IsCut(output) ? 0u : pwm;
+```
+
+## 3. A decisão
+
+```mermaid
+stateDiagram-v2
+    Normal --> Contando: acima do limite, depois da partida
+    Contando --> Normal: abaixo de 90% do limite
+    Contando --> Aviso: passou do tempo, no modo só avisa
+    Aviso --> Normal: abaixo de 90% do limite
+    Contando --> Cortada: passou do tempo
+    Cortada --> Normal: espera e tenta de novo
+    Contando --> Bloqueada: acabaram as tentativas
+    Bloqueada --> Normal: rearme
+```
+
+Os exemplos são de [overcurrent.c](../Core/App/Saidas/overcurrent.c).
+
+**Partida e tempo de corte.** Durante `start_ms` a corrente alta é tolerada. Depois, ela precisa ficar acima do
+limite por `trip_ms`:
+
+```c
+if (oc->onMs <= config->start_ms || oc->state == OVERCURRENT_WARNING)
+    return;                    /* partida, ou ja avisou */
+oc->state = OVERCURRENT_COUNTING;
+AddTime(&oc->overMs, input->elapsed_ms);
+if (oc->overMs >= config->trip_ms)
+    Trip(oc, config);
+```
+
+**Avisar, cortar ou bloquear:**
+
+```c
+if (config->mode == OVERCURRENT_WARN)
+    oc->state = OVERCURRENT_WARNING;
+else if (config->max_retry == OVERCURRENT_RETRY_FOREVER || oc->retries < config->max_retry)
+    oc->state = OVERCURRENT_CUT;
+else
+    oc->state = OVERCURRENT_BLOCKED;
+```
+
+**Exemplo com o padrão da PC7** (partida 500 ms, corte 100 ms, espera 1000 ms, 3 tentativas), no modo que corta e
+com um curto que não sai:
+
+| Momento | O que acontece |
+| --- | --- |
+| 0 ms | O curto aparece com a saída já ligada |
+| 100 ms | Corta |
+| 1100 ms | Tentativa 1: liga, tolera 500 ms, conta 100 ms e corta de novo |
+| Depois | Tentativas 2 e 3, iguais |
+| Quarto corte, perto de 4,9 s | Bloqueia |
+
+As tentativas só zeram depois de 10 s seguidos funcionando bem, para um curto intermitente também bloquear.
+
+**Uma saída bloqueada volta** com o comando desligado por 1 s, com o botão Rearmar do Pitwall ou ao religar a PDM.
+
+**Sem leitura:** se a saída estiver ligada e o ADC2 parar por 100 ms, a PDM avisa e não desliga.
+
+## 4. Ajustes
+
+Ficam na configuração, por saída ([pdm_config.h](../Core/App/Config/pdm_config.h)), e mudam pelo Pitwall.
+
+| Campo | Para que serve | Padrão |
+| --- | --- | --- |
+| `protection` | Desligada, só avisa, ou corta | Só avisa |
+| `max_current` | Limite, em ampères | 20, 6, 20 e 10 A (PC7, PC6, PB14, PC8) |
+| `amps_per_count`, `adc_zero` | Calibração do sensor | 0, sem calibração |
+| `start_ms` | Tolera a corrente de partida | 1500 ms com soft start, 500 ms sem |
+| `trip_ms` | Tempo acima do limite até cortar | 100 ms |
+| `retry_delay_ms`, `max_retry` | Espera e tentativas. 255 = para sempre | 1000 ms e 3. Bomba de combustível: 255 |
+
+O limite em ampères vira contagens do ADC:
+
+```c
+const float counts = output->max_current / output->amps_per_count;
+```
+
+**Exemplo:** limite de 10 A, 0,00285 A por contagem e zero em 12. São 10 / 0,00285 = 3508 contagens acima do zero,
+então a saída conta como acima do limite quando o ADC passa de 3520.
+
+Sem calibração, só o ADC a partir de 4000 contagens conta como corrente alta. O modo que corta é recusado sem
+`max_current` e `amps_per_count`:
+
+```c
+return output->protection != PROTECTION_PROTECT ||
+       (output->max_current > 0.0f && output->amps_per_count > 0.0f);
+```
+
+Os bytes da telemetria e dos comandos estão em [Uart/README.md](../Uart/README.md).
+
+## 5. Resultados no PC
+
+### Regras, com `python Testes/test_output_logic.py`
+
+`test_overcurrent.c` testa a decisão e `test_output_protection.c`, a leitura e os ajustes de cada saída. Todos
+passam. Um exemplo de saída do programa:
+
+```text
+logica das saidas: ok
+configuracao na flash: ok
+sobrecorrente: ok
+protecao das saidas: ok
+```
+
+### Curvas de corrente, com `python Testes/Simulacao/simular.py`
+
+O firmware de verdade, da CAN ao PWM, roda contra motores e um ADC simulados. **Os valores dos motores são
+inventados:** o teste confere a lógica, e não substitui a medição com carga.
+
+![Curvas simuladas de partida, travamento, sobrecarga e curto](img/sobrecorrente-simulacao.png)
+
+| Cenário | Resultado |
+| --- | --- |
+| Ventoinha com soft start | Corrente alta por 760 ms, sem corte com partida de 1500 ms |
+| A mesma, com partida de 500 ms | **Cortou uma ventoinha boa.** Por isso o padrão é 1500 ms com soft start |
+| Ventoinha que trava | 4 cortes e bloqueia |
+| Bomba de combustível que trava e volta | 2 cortes, depois volta a funcionar |
+| Curto na bomba de água | Bloqueia, e as outras três continuam ligadas |
+| Curtos de 30 ms | Não cortam, só aparecem no histórico |
+| Carga subindo aos poucos, limite de 10 A | Corta com 10,0 A |
+| Ruído de 10% e até 30% de leituras falsas | Não corta a 85% do limite, corta a 115% |
+| Curto com a saída ligada, 80 instantes diferentes | O pino desliga em 105 a 124 ms |
+| ADC de 0 a 4095, duty de 7% a 100%, 3430 casos | Só corta acima do limite |
+
+## 6. Teste na placa, sem atuador
+
+Um firmware de teste troca a corrente lida pela que o PC mandar. O instante e a validade da leitura continuam
+vindo do ADC2, então só o valor é simulado ([current_sim.c](../Core/App/Uart/current_sim.c)):
+
+```c
+for (uint32_t i = 0u; i < SENSES; ++i)
+{
+    if (simulated[i] != REAL_READING)
+        value[i] = simulated[i];
+}
+```
+
+⚠️ **Nunca use esse firmware no carro.** O comando `0x17` só existe quando ele é compilado com
+`PDM_CORRENTE_SIMULADA`. No firmware normal esse código não entra. Sem o comando repetido por 1 s, a leitura
+volta a ser a de verdade.
+
+### Como rodar
+
+1. No Pitwall, use **Salvar versão** e depois **Desconectar**, para soltar a porta serial.
+2. Desligue os 12 V e solte os atuadores. As saídas PC7, PC6, PB14, PB12 e PC8 vão ligar.
+3. Compile o firmware de teste, grave e rode, trocando `COM4` pela sua porta:
+
+```powershell
+cmake --preset Debug -B build/Teste -DPDM_CORRENTE_SIMULADA=ON
+cmake --build build/Teste
+python Bootloader/Host/pdm_update.py COM4 update build/Teste/PDM_16_F72_Rtos.bin
+python Testes/Placa/test_sobrecorrente.py COM4
+```
+
+4. Grave de volta o firmware normal, `build/Debug/PDM_16_F72_Rtos.bin`.
+
+No CubeIDE, no lugar do `cmake`, adicione o símbolo `PDM_CORRENTE_SIMULADA` ao compilador.
+
+O teste leva cerca de 1 min 20 s. Ele grava uma configuração de teste, com limite de 2000 contagens, e no fim devolve
+a original. O resultado sai em `build/placa/`. Se o cabo soltar no meio, a placa fica com a de teste. Para
+devolver a original:
+
+```powershell
+python Testes/Placa/test_sobrecorrente.py COM4 --restaurar build/placa/configuracao_original.bin
+```
+
+### O que ele confere
+
+| Teste | O que deve acontecer |
+| --- | --- |
+| Corrente alta em uma saída por vez, a 50%, 100% e 10% | Só ela corta, em 100 a 120 ms, e religa quando a corrente baixa |
+| Corrente alta sem parar | 3 tentativas e bloqueia. A PC6 tenta para sempre |
+| Comando desligado por 0,4 s e por 1,3 s | Só o de 1,3 s rearma |
+| Rearmar uma saída pela serial | Só ela volta |
+| ADC em 0, 500, 1500, 2080, 2120, 3000 e 4095 | Corta a partir de 2120: o limite é 2100, contando o zero |
+| Partida alta por 200 ms e pico de 50 ms | Não corta |
+| Modo só avisa | Avisa e não desliga |
+
+### Resultado até agora
+
+**Na placa: ainda não rodou.** No PC, o mesmo programa conversou por uma serial virtual com o código do firmware:
+27 de 27 testes passaram. Depois coloquei cinco erros de propósito no firmware, um de cada vez, e ele achou todos:
+
+| Erro colocado | Testes que falharam |
+| --- | --- |
+| Leitura da PC8 trocada com a da PC6 | 6 |
+| PB12 que não desliga com a PB14 | 5 |
+| 60 ms a mais para cortar | 12 |
+| Rearmar uma saída rearma todas | 1 |
+| Modo só avisa que corta | 1 |
+
+Ele também se recusa a rodar com o firmware normal.
+
+### Com tensão no pino
+
+Este passo confere a ligação entre pino e saída, que a corrente simulada não testa. Use o firmware normal, com os
+12 V desligados e um potenciômetro entre 3,3 V e GND, com 1k em série, em um pino por vez. **Nunca passe de 3,3 V.**
+
+Ligue as quatro saídas a 50% pelo modo de teste do Pitwall e suba a tensão até perto de 3,3 V. Sem calibração, o
+aviso só aparece a partir de 4000 contagens, cerca de 3,2 V.
+
+| Tensão no pino | Só pode avisar na |
+| --- | --- |
+| PC4 | PC7 |
+| PA7 | PC6 |
+| PA6 | PB14 |
+| PB0 | PC8 |
+
+O aviso de curto ao +12 V também aparece, porque a tensão continua no pino com a saída desligada.
+
+## 7. O que falta
+
+- [ ] Rodar o teste da seção 6 na placa e colocar aqui o resultado.
+- [ ] Conferir os quatro pinos com o potenciômetro.
+- [ ] Calibrar: `adc_zero` e `amps_per_count` de cada saída.
+- [ ] Confirmar o RSENSE montado. Com 3,9k, o ADC chega ao máximo perto de 11,7 A. Com 500 Ω, perto de 91 A.
+- [ ] Rever os limites de fábrica: os 6 A da PC6 foram pensados para servo, e ela é a bomba de combustível.
+- [ ] Medir a partida de cada atuador no modo só avisa e só então ligar o modo que corta.

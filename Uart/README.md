@@ -122,6 +122,10 @@ Gravar para o processador por até 0,2 s, por isso a PDM só aceita com as saíd
 Comando `0x16`, com 2 bytes: a ação (0 rearma, 1 limpa pico, avisos e tempo) e as saídas (bit 0 PC7, 1 PC6,
 2 PB14, 3 PC8). A resposta `0x96` tem 1 byte: 0 aceito, 2 comando inválido. O estado vem na telemetria.
 
+Comando `0x17`, só no firmware de teste: contagens simuladas de SW1 a SW4 (4 × u16, `0xFFFF` = leitura de
+verdade). Repita antes de 1 s. A resposta `0x97` tem 1 byte, com os mesmos estados. Veja
+[SOBRECORRENTE.md](../Docs/SOBRECORRENTE.md).
+
 ## Lista de mensagens CAN
 
 Comando `0x12`, com 1 byte: a posição inicial. A resposta `0x92` traz até 14 IDs. Repita com a

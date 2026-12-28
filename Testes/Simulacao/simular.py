@@ -54,7 +54,7 @@ def draw(path):
                bbox_to_anchor=(0.5, 0.955))
     fig.suptitle("Curvas simuladas: motores com valores inventados, firmware de verdade", y=0.985, fontsize=14)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=110)
 
 
 def main():

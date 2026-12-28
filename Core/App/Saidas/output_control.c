@@ -9,6 +9,7 @@
 #include "app_data.h"
 #include "output_control.h"
 #include "Uart/output_test.h"
+#include "Uart/current_sim.h"
 #include "output_logic.h"
 #include "output_protection.h"
 #include "Adc/adc_manager.h"
@@ -320,6 +321,9 @@ static void ReadCurrents(void)
     uint16_t value[ADC2_CHANNEL_COUNT];
     uint8_t samples[ADC2_CHANNEL_COUNT];
     const uint32_t periods = ADC_GetSwPeriod(value, samples);
+#ifdef PDM_CORRENTE_SIMULADA
+    CurrentSim_Apply(value);
+#endif
 
     _Static_assert(ADC2_CHANNEL_COUNT == PROTECTION_SENSES, "SW1 a SW4");
     OutputProtection_NewReadings(periods, value, samples, HAL_GetTick());
