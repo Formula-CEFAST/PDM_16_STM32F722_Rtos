@@ -8,7 +8,7 @@ bloqueia. Uma saída com problema não mexe nas outras.
 | 1. Lógica, testada no PC | Pronta |
 | 2. Ligada às saídas do firmware | Pronta |
 | 3. Ajustes na configuração e tela no Pitwall | Pronta |
-| 4. Placa sem atuador, com corrente simulada | Teste pronto e conferido no PC. **Falta rodar na placa** |
+| 4. Placa sem atuador, com corrente simulada | Passou na placa de bancada. Falta o potenciômetro nos pinos |
 | 5. Cargas de verdade e ajuste dos limites | Falta. Depende da calibração dos sensores |
 
 **O padrão de fábrica só avisa, sem desligar nada.** Cortar exige a calibração.
@@ -237,10 +237,34 @@ python Testes/Placa/test_sobrecorrente.py COM4 --restaurar build/placa/configura
 | Partida alta por 200 ms e pico de 50 ms | Não corta |
 | Modo só avisa | Avisa e não desliga |
 
-### Resultado até agora
+### Resultado na placa
 
-**Na placa: ainda não rodou.** No PC, o mesmo programa conversou por uma serial virtual com o código do firmware:
-27 de 27 testes passaram. Depois coloquei cinco erros de propósito no firmware, um de cada vez, e ele achou todos:
+Placa de bancada em 28/12/2026, alimentada pelo ST-Link, sem 12 V e sem atuador. Foram três rodadas, e os 26
+testes da proteção passaram em todas:
+
+| Teste | Medido |
+| --- | --- |
+| Corrente alta em uma saída por vez, a 50%, 100% e 10% (12 testes) | Só ela cortou, com 100 ms acima do limite, e religou |
+| Corrente alta sem parar em todas | PC7, PB14 e PC8 bloquearam com 4 cortes. A PC6 seguiu tentando, com 6 |
+| Comando desligado por 0,4 s | Continuaram bloqueadas |
+| Comando desligado por 1,3 s | Rearmaram e ligaram |
+| Rearmar só a PC7 | Só ela ligou. PB14 e PC8 seguiram bloqueadas |
+| ADC em 0, 500, 1500 e 2080 | Não cortou |
+| ADC em 2120, 3000 e 4095 | Cortou as quatro |
+| Partida com corrente alta | 0 cortes, com 190 a 200 ms acima do limite |
+| Pico curto | 0 cortes, com 60 ms acima do limite |
+| Modo só avisa, por 2 s | Avisou e não desligou nada |
+
+O 27º teste confere se a configuração original voltou. Ele passou na 1ª e na 3ª rodada. Na 2ª, a serial falhou nessa
+leitura, e a conferência feita depois mostrou a configuração igual. A causa provável é a ponte da Nucleo, que
+corrompe alguns quadros, mas isso não foi isolado. O programa agora insiste mais antes de desistir.
+
+Os tempos e o desligamento vêm da telemetria da própria PDM. **Os pinos não foram medidos com osciloscópio.**
+
+### O teste encontra erros?
+
+Antes da placa, o programa rodou no PC, por uma serial virtual, com o código do firmware. Coloquei cinco erros de
+propósito, um de cada vez, e ele achou todos:
 
 | Erro colocado | Testes que falharam |
 | --- | --- |
@@ -271,7 +295,6 @@ O aviso de curto ao +12 V também aparece, porque a tensão continua no pino com
 
 ## 7. O que falta
 
-- [ ] Rodar o teste da seção 6 na placa e colocar aqui o resultado.
 - [ ] Conferir os quatro pinos com o potenciômetro.
 - [ ] Calibrar: `adc_zero` e `amps_per_count` de cada saída.
 - [ ] Confirmar o RSENSE montado. Com 3,9k, o ADC chega ao máximo perto de 11,7 A. Com 500 Ω, perto de 91 A.

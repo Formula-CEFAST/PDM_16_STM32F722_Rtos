@@ -125,7 +125,7 @@ class Board:
     def read_config(self):
         image = b""
         while len(image) < CONFIG_SIZE:
-            reply = self.request(CONFIG_READ, struct.pack("<H", len(image)))
+            reply = self.request(CONFIG_READ, struct.pack("<H", len(image)), 0.5, 9)    # a serial pode perder quadros
             if reply is None:
                 raise RuntimeError("A PDM não respondeu à leitura da configuração")
             status, version, size, crc = struct.unpack_from("<BBHI", reply)

@@ -549,6 +549,6 @@ Ainda falta:
 - [ ] Conferir no carro o byte dos CAN outputs: o código antigo lia o byte 1 da 1572, e o novo lê o byte 2.
 - [ ] Medir o uso do processador com a CAN do carro.
 - [ ] Converter as correntes para ampères. Faltam os valores de RSENSE.
-- [ ] **Proteção de sobrecorrente: só avisa até a calibração. Falta testar na placa e acertar os limites com carga.**
+- [ ] **Proteção de sobrecorrente: só avisa até a calibração. Falta conferir os pinos com potenciômetro e acertar os limites com carga.**
 - [ ] Resistor de pull-down no PC12: solto, o relé do alternador vai para nível alto.
 - [ ] Decidir sobre a detecção de queda de tensão (BOR) e a proteção de escrita do bootloader.
