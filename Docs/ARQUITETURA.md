@@ -392,6 +392,7 @@ A resposta repete a sequência e soma `0x80` ao comando.
 | `0x13`, `0x14`, `0x15` | Ler, enviar e gravar a configuração | `config_link.c` |
 | `0x16` | Rearmar uma saída cortada ou limpar o histórico | `protection_link.c` |
 | `0x17` | Corrente simulada, só no firmware de teste | `current_sim.c` |
+| `0x18` | Versão do firmware | `version_link.c` |
 
 ```mermaid
 flowchart LR
@@ -425,6 +426,44 @@ taskEXIT_CRITICAL();
 - Com rotação do motor recebida há menos de 2 s, o teste é recusado. **Sem CAN, a PDM não sabe se o motor
   está ligado e aceita.**
 - Só os canais 2 a 5 são aceitos. Servos, ESC e relé ficam de fora.
+
+### Versão do firmware
+
+A PDM diz qual código está nela. O Pitwall pergunta ao conectar e mostra em **Ao vivo**, no quadro Placa. O
+número fica em um arquivo só ([version.h](../Core/App/version.h)). Aumente antes de gravar em uma placa do
+carro:
+
+```c
+#define PDM_VERSION_MAJOR 1u
+#define PDM_VERSION_MINOR 0u
+#define PDM_VERSION_PATCH 0u
+```
+
+O commit e a data são preenchidos na compilação pelo CMake, que cria o `pdm_build_info.h`. O CubeIDE não cria
+esse arquivo, e o código compila do mesmo jeito ([version_link.c](../Core/App/Uart/version_link.c)):
+
+```c
+#if __has_include("pdm_build_info.h")
+#include "pdm_build_info.h"
+#else
+#define PDM_BUILD_COMMIT   ""
+#define PDM_BUILD_MODIFIED 0u
+#define PDM_BUILD_DATE     __DATE__
+#endif
+```
+
+| Situação | O que o Pitwall mostra |
+| --- | --- |
+| Compilado de um commit limpo | `1.0.0`, `607065f`, data |
+| Com mudanças em `Core/` ou no `.ioc` fora do commit | `607065f + mudanças sem commit` |
+| Compilado no CubeIDE | `sem commit` |
+| Firmware de teste | `1.0.0 (teste, corrente simulada)` |
+| Firmware anterior ao comando `0x18` | `sem identificação` |
+
+- O `CMakeLists.txt` e a pasta `cmake/` ficam só no PC do Diogo, fora do git. Em outro PC, o commit aparece como
+  `sem commit`.
+- No CubeIDE, a data é a da última vez que o `version_link.c` foi compilado. Para ter certeza dela, use
+  Clean antes de Build.
 
 ## 8. Bootloader
 
@@ -515,6 +554,7 @@ são lidos e aparecem como zero.
 | Mudar o padrão de fábrica | `pdm_config.c`. Uma configuração já gravada na placa continua valendo |
 | Criar um campo novo na configuração | `pdm_config.h`, `PdmConfig_Check`, `CONFIG_VERSION` e o `electron/pdm/config.ts` do Pitwall |
 | Criar um comando novo na UART | `uart_link.c` (`LinkTask`) e a tabela do `Uart/README.md` |
+| Mudar o número da versão | `Core/App/version.h` |
 | Mudar pino, timer ou sensor de uma saída | `driver_cfg.c` e `outputMap`, em `output_control.c` |
 
 Testes no PC, sem a placa (Python e `gcc`):
@@ -542,8 +582,18 @@ Testado na placa, alimentada só pelo ST-Link, sem 12 V, sem cargas e com a CAN 
 - 4 gravações cortadas por reset: sempre ficou a anterior ou a nova, inteira.
 - CAN iniciando sozinha até 0,4 s depois de o barramento ficar livre, em 4 de 4 vezes.
 
+Versão do firmware, testada no PC em 28/12/2026, sem gravar na placa:
+
+| Teste | Resultado |
+| --- | --- |
+| Bytes da resposta: data do CMake e do compilador, commit vazio e comprido | Certo |
+| Compilação ARM normal, de teste e sem o `pdm_build_info.h`, como no CubeIDE | As três compilam |
+| Pitwall novo com PDM simulada, que responde os bytes gerados pelo código C | `1.0.0`, `607065f + mudanças sem commit`, `28/12/2026` |
+| Pitwall novo com a placa de bancada, ainda com o firmware antigo | `sem identificação`, 59 pacotes, 0 perdidos |
+
 Ainda falta:
 
+- [ ] Gravar o firmware com o comando `0x18` e ler a versão na placa.
 - [ ] Desligar e ligar a energia de verdade com uma configuração gravada.
 - [ ] Placa oficial com 12 V, cargas e a CAN do carro.
 - [ ] Conferir no carro o byte dos CAN outputs: o código antigo lia o byte 1 da 1572, e o novo lê o byte 2.

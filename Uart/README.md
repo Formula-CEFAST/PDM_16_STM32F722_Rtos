@@ -13,6 +13,7 @@ O código da PDM fica em `Core/App/Uart/`, porque o CubeIDE só compila o que es
 | `Core/App/Uart/telemetry_packet.c` | Formato do pacote, testado no PC |
 | `Core/App/Uart/output_test.c` | Modo de teste: o PC comanda algumas saídas |
 | `Core/App/Uart/can_list.c` | Envia a lista de mensagens CAN |
+| `Core/App/Uart/version_link.c` | Diz qual versão do firmware está na placa |
 | `Core/App/Can/can_monitor.c` | Guarda a última mensagem CAN de cada ID |
 | `Core/App/Uart/boot_service.c` | Pedido de entrar no bootloader |
 | `Uart/Host/pdm_telemetry.py` | Leitor de exemplo no PC |
@@ -125,6 +126,24 @@ Comando `0x16`, com 2 bytes: a ação (0 rearma, 1 limpa pico, avisos e tempo) e
 Comando `0x17`, só no firmware de teste: contagens simuladas de SW1 a SW4 (4 × u16, `0xFFFF` = leitura de
 verdade). Repita antes de 1 s. A resposta `0x97` tem 1 byte, com os mesmos estados. Veja
 [SOBRECORRENTE.md](../Docs/SOBRECORRENTE.md).
+
+## Versão do firmware
+
+Comando `0x18`, sem dados. Só lê. A resposta `0x98` tem 27 bytes:
+
+| Posição | Tipo | Campo |
+| --- | --- | --- |
+| 0 | u8 | Formato: 1 |
+| 1 a 3 | 3 × u8 | Versão, como 1, 0, 0 |
+| 4 | u8 | Bit 0: compilado com mudanças fora do commit. Bit 1: firmware de teste |
+| 5 | 10 letras | Data da compilação, `2026-12-28` |
+| 15 | 12 letras | Commit, completado com zeros. Tudo zero: sem commit |
+
+Exemplo: `01 010000 01 323032362d31322d3238 363037303635660000000000` é a versão 1.0.0, com mudanças, de
+2026-12-28, commit `607065f`.
+
+Campo novo só entra no fim, para o Pitwall antigo continuar lendo. Um firmware anterior a este comando não
+responde.
 
 ## Lista de mensagens CAN
 
