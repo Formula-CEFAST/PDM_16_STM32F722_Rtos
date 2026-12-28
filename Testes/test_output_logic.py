@@ -19,3 +19,4 @@ def run(name, *sources):
 run("test_output_logic", "Saidas/output_logic.c", "Config/pdm_config.c")
 run("test_config_store", "Config/config_store.c", "Config/pdm_config.c", "BootProtocol/boot_crc.c")
 run("test_overcurrent", "Saidas/overcurrent.c")
+run("test_output_protection", "Saidas/output_protection.c", "Saidas/overcurrent.c", "Config/pdm_config.c")

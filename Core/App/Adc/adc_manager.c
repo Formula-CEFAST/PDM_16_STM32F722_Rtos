@@ -521,3 +521,16 @@ void ADC_GetDiagnostics(uint8_t *shortToVbat, uint16_t *adc1Rejected, uint16_t *
     *adc1Rejected = (uint16_t)adcStats.vrefRejected;
     *adc2Overruns = (uint16_t)adcSw.overruns;
 }
+
+uint32_t ADC_GetSwPeriod(uint16_t value[ADC2_CHANNEL_COUNT], uint8_t samples[ADC2_CHANNEL_COUNT])
+{
+    taskENTER_CRITICAL();
+    for (uint8_t ch = 0; ch < ADC2_CHANNEL_COUNT; ch++)
+    {
+        value[ch]   = adcSw.lastCycle[ch];
+        samples[ch] = adcSw.validPerCycle[ch];
+    }
+    const uint32_t periods = adcSw.cycles + adcSw.overruns;
+    taskEXIT_CRITICAL();
+    return periods;
+}

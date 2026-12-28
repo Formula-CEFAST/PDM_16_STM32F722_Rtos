@@ -10,6 +10,8 @@
 #include "output_control.h"
 #include "Uart/output_test.h"
 #include "output_logic.h"
+#include "output_protection.h"
+#include "Adc/adc_manager.h"
 #include "Config/config_store.h"
 
 
@@ -129,6 +131,7 @@ void Outputs_ApplyConfig(const PdmConfig *newConfig)
         onDuty[channel] = config->on_duty;
         driver_CfgParam[channel].soft_start = config->soft_start;   /* a rampa usa o channel */
     }
+    OutputProtection_LoadConfig(&pdmConfig);
 }
 
 /* Preenche genericPWMDuty (duty) e canOutStatus (logica) com o que chegou pela CAN. */
@@ -312,10 +315,42 @@ uint16_t GetOutputPWM(uint8_t ch)
     return (uint16_t)GetCanSoftStartPwm(&driver_CfgParam[ch], canOutStatus[ch]);
 }
 
-/* A protecao de sobrecorrente (overcurrent.c) ainda nao esta ligada aqui. */
+static void ReadCurrents(void)
+{
+    uint16_t value[ADC2_CHANNEL_COUNT];
+    uint8_t samples[ADC2_CHANNEL_COUNT];
+    const uint32_t periods = ADC_GetSwPeriod(value, samples);
+
+    _Static_assert(ADC2_CHANNEL_COUNT == PROTECTION_SENSES, "SW1 a SW4");
+    OutputProtection_NewReadings(periods, value, samples, HAL_GetTick());
+}
+
+/* Aplica a protecao de sobrecorrente: devolve o PWM pedido, ou 0 com a saida cortada. */
+static uint32_t Protect(uint8_t driver, uint32_t pwm)
+{
+    for (uint32_t i = 0u; i < PROTECTED_OUTPUTS; ++i)
+    {
+        if (outputMap[i].driver != driver)
+            continue;
+
+        const Config_OutputId output = (Config_OutputId)i;
+        const bool readable = __HAL_TIM_GET_COMPARE(driver_CfgParam[driver].TIM_Handle,
+                                                    driver_CfgParam[driver].TIM_Channel) >= ADC1_WIN_END_US;
+        if (OutputProtection_Update(output, pwm > 0u, readable))
+        {
+            canSoftStartActive[outputMap[i].channel] = false;      /* religa pela rampa */
+            return 0u;
+        }
+        return OutputProtection_IsCut(output) ? 0u : pwm;
+    }
+    return pwm;
+}
+
 void Outputs_Update(void)
 {
     uint32_t PW;
+
+    ReadCurrents();
 
     for (uint8_t i = 0u; i < MAX_INDICE_DRIVERS; ++i)
     {
@@ -334,6 +369,7 @@ void Outputs_Update(void)
         {
             PW = GetOutputPWM(driver_CfgParam[i].generic_pwm_index);
         }
+        PW = Protect(i, PW);
 
         if (driver_CfgParam[i].TIM_Handle != NULL)
         {

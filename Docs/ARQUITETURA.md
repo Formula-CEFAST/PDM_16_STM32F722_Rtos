@@ -193,6 +193,20 @@ O soft start é uma rampa de 0 a 100% em 1 s. Com `soft_start` desligado, a ramp
 **5. Ajuste para o ADC.** Se a saída fosse desligar no meio da leitura do ADC1, o instante de desligar é
 empurrado para a borda mais próxima da janela de leitura (`ClampPwmOutsideAdcWindow`).
 
+**6. Sobrecorrente.** Antes de escrever no timer, `Protect` entrega a cada saída a corrente do último período
+do ADC2 ([output_protection.c](../Core/App/Saidas/output_protection.c)). A decisão de cortar, tentar de novo e
+bloquear fica em [overcurrent.c](../Core/App/Saidas/overcurrent.c).
+
+| Saída | Atuador | Leitura |
+| --- | --- | --- |
+| PC7 | Bomba de água | SW3 |
+| PC6 | Bomba de combustível | SW2 |
+| PB14 e PB12 | Servos | SW4, só a corrente da PB14 |
+| PC8 | Ventoinha | SW1 |
+
+**Por enquanto ela só avisa e não desliga nada** (`PROTECTION_MODE`). Como a corrente ainda não está em ampères,
+só o ADC no máximo conta como corrente alta. O estado fica em `outputProtection`, visível no depurador.
+
 ## 5. Configuração
 
 Tudo que pode mudar sem mexer na placa fica em um `struct` só,
@@ -529,7 +543,6 @@ Ainda falta:
 - [ ] Conferir no carro o byte dos CAN outputs: o código antigo lia o byte 1 da 1572, e o novo lê o byte 2.
 - [ ] Medir o uso do processador com a CAN do carro.
 - [ ] Converter as correntes para ampères. Faltam os valores de RSENSE.
-- [ ] **Proteção de sobrecorrente. A lógica está em `Core/App/Saidas/overcurrent.c` e testada no PC, mas ainda não
-  está ligada às saídas. Os limites já são gravados e não desligam nada.**
+- [ ] **Proteção de sobrecorrente: hoje só avisa. Falta levar modo e limites para a configuração e testar na placa.**
 - [ ] Resistor de pull-down no PC12: solto, o relé do alternador vai para nível alto.
 - [ ] Decidir sobre a detecção de queda de tensão (BOR) e a proteção de escrita do bootloader.

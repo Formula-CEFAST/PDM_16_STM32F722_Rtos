@@ -15,6 +15,7 @@
 #include "task.h"
 #include "app_data.h"
 #include "Saidas/driver_cfg.h"
+#include "Saidas/output_protection.h"
 #include "BootProtocol/boot_config.h"
 
 #define STATUS_OK               0u
@@ -39,6 +40,8 @@ bool BootService_AnyOutputActive(void)
             __HAL_TIM_GET_COMPARE(drv->TIM_Handle, drv->TIM_Channel) != 0u)
             return true;
     }
+    if (OutputProtection_AnyCut())
+        return true;                   /* em 0 agora, mas pode religar sozinha */
     return (BUCK_2_GPIO_Port->ODR & BUCK_2_Pin) != 0u ||
            (Alternator_Relay_GPIO_Port->ODR & Alternator_Relay_Pin) != 0u;
 }
