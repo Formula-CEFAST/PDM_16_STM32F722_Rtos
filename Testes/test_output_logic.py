@@ -1,4 +1,4 @@
-"""Compila a lógica das saídas e a gravação da configuração com gcc e roda os testes no PC."""
+"""Compila a lógica das saídas, a sobrecorrente e a gravação da configuração com gcc e roda os testes no PC."""
 
 import subprocess
 from pathlib import Path
@@ -18,3 +18,4 @@ def run(name, *sources):
 
 run("test_output_logic", "Saidas/output_logic.c", "Config/pdm_config.c")
 run("test_config_store", "Config/config_store.c", "Config/pdm_config.c", "BootProtocol/boot_crc.c")
+run("test_overcurrent", "Saidas/overcurrent.c")

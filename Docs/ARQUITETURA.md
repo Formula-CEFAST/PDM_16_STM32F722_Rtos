@@ -506,7 +506,8 @@ python Testes/test_telemetry.py
 python Bootloader/Tests/test_host.py
 ```
 
-O primeiro testa a lógica das saídas e a gravação da configuração, com queda de energia em cada palavra.
+O primeiro testa a lógica das saídas, a sobrecorrente e a gravação da configuração, com queda de energia em cada
+palavra.
 
 ## 11. O que foi testado e o que falta
 
@@ -528,6 +529,7 @@ Ainda falta:
 - [ ] Conferir no carro o byte dos CAN outputs: o código antigo lia o byte 1 da 1572, e o novo lê o byte 2.
 - [ ] Medir o uso do processador com a CAN do carro.
 - [ ] Converter as correntes para ampères. Faltam os valores de RSENSE.
-- [ ] **Proteção de sobrecorrente. Os limites já são gravados, mas ainda não desligam nada.**
+- [ ] **Proteção de sobrecorrente. A lógica está em `Core/App/Saidas/overcurrent.c` e testada no PC, mas ainda não
+  está ligada às saídas. Os limites já são gravados e não desligam nada.**
 - [ ] Resistor de pull-down no PC12: solto, o relé do alternador vai para nível alto.
 - [ ] Decidir sobre a detecção de queda de tensão (BOR) e a proteção de escrita do bootloader.

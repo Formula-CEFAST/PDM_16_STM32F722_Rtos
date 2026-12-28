@@ -25,14 +25,6 @@
 
 
 
-typedef enum{
-	RETRY_IDLE,
-	RETRY_WAIT,
-	RETRY_TRYING,
-	RETRY_SUCESS,
-	RETRY_FAIL
-}retry_state_t;
-
 typedef struct
 {
 	uint8_t indice_can_out;
@@ -40,23 +32,12 @@ typedef struct
 	bool output_enable;
 	bool force_zero;
 	bool error_flag;
-	bool on;
 	bool soft_start;
-	uint8_t retry_count;
-	uint8_t max_retry_count;
-	float max_current;
 	uint8_t counterPeriod; //never used duty over 8 bytes so capped the variable
 	TIM_HandleTypeDef *TIM_Handle;
 	uint8_t TIM_Channel;
 	float* current_sensor_value;//pointer to where the current is stored after conversion
-	retry_state_t state_retry;
 	uint8_t current_duty;
-	uint8_t max_time_overcurrent;
-	uint16_t timer_wait_overcurrent;
-    // ---- software timers ----
-    uint32_t overcurrent_tick;
-    uint32_t retry_tick;
-
 
 	// Self-check configuration
 	bool self_check_enabled;

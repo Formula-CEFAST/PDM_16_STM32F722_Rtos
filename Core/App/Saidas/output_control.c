@@ -13,12 +13,6 @@
 #include "Config/config_store.h"
 
 
-// ===== PWM LIMIT =====
-
-#define PWM_MAX 1000   // adjust to your ARR value
-#define OC_MARGIN_HIGH   1.1f   // +10%
-#define OC_MARGIN_LOW    0.9f   // -10%
-#define PWM_RETRY_DUTY   (100 - 1)
 #define SOFTSTART_STEP_PERCENT 1u
 #define CAN_SOFTSTART_RAMP_MS 1000u
 
@@ -134,14 +128,6 @@ void Outputs_ApplyConfig(const PdmConfig *newConfig)
 
         onDuty[channel] = config->on_duty;
         driver_CfgParam[channel].soft_start = config->soft_start;   /* a rampa usa o channel */
-        if (outputMap[i].driver < MAX_INDICE_DRIVERS)
-        {
-            driver_CfgType *driver = &driver_CfgParam[outputMap[i].driver];
-            driver->max_current = config->max_current;
-            driver->max_retry_count = config->max_retry;
-            driver->timer_wait_overcurrent = config->retry_delay_ms;
-            driver->max_time_overcurrent = config->max_time_overcurrent;
-        }
     }
 }
 
@@ -326,21 +312,7 @@ uint16_t GetOutputPWM(uint8_t ch)
     return (uint16_t)GetCanSoftStartPwm(&driver_CfgParam[ch], canOutStatus[ch]);
 }
 
-uint32_t GetDriverPWM(driver_CfgType *driver, uint32_t desired_pwm)
-{
-  /* if(driver->state_retry == RETRY_FAIL)
-        return 0;
-
-    if(driver->state_retry == RETRY_TRYING)
-        return PWM_RETRY_DUTY;
-
-    if(driver->state_retry == RETRY_WAIT)
-        return desired_pwm;
-*/
-    // NORMAL
-    return desired_pwm;
-}
-// NO overcurrent control just simple on and off
+/* A protecao de sobrecorrente (overcurrent.c) ainda nao esta ligada aqui. */
 void Outputs_Update(void)
 {
     uint32_t PW;
@@ -360,8 +332,7 @@ void Outputs_Update(void)
         }
         else
         {
-            PW = GetDriverPWM(&driver_CfgParam[i],
-                              GetOutputPWM(driver_CfgParam[i].generic_pwm_index));
+            PW = GetOutputPWM(driver_CfgParam[i].generic_pwm_index);
         }
 
         if (driver_CfgParam[i].TIM_Handle != NULL)
@@ -445,84 +416,6 @@ void Actuator_SelfCheck_Service(void)
 // ================= OUTPUT TASK =================
 
 
-void OverCurrentCheck(driver_CfgType *driver)
-{
-    float current = *driver->current_sensor_value;
-
-    // Detecta overcurrent SEM bloquear por estado
-    if(driver->on && current > driver->max_current * OC_MARGIN_HIGH)
-    {
-        if(driver->state_retry == RETRY_IDLE ||
-           driver->state_retry == RETRY_TRYING)
-        {
-            driver->overcurrent_tick = xTaskGetTickCount();
-            driver->state_retry = RETRY_WAIT;
-        }
-    }
-
-    // Cancela espera se corrente voltou ao normal
-    if(driver->state_retry == RETRY_WAIT &&
-       current < driver->max_current * OC_MARGIN_LOW)
-    {
-        driver->state_retry = RETRY_IDLE;
-        driver->retry_count = 0;
-    }
-}
-void retryDriver(driver_CfgType *driver)
-{
-    __HAL_TIM_SET_COMPARE(driver->TIM_Handle,
-                          driver->TIM_Channel,
-                          PWM_RETRY_DUTY);
-
-    driver->on = true;
-}
-
-//checa se ja passou mais do que o tempo de overcurrent
-void RetryCheck(driver_CfgType *driver)
-{
-    // Confirma overcurrent após tempo mínimo
-    if(driver->state_retry == RETRY_WAIT)
-    {
-        if(xTaskGetTickCount() - driver->overcurrent_tick >
-           pdMS_TO_TICKS(driver->max_time_overcurrent))
-        {
-            // Desliga driver
-            __HAL_TIM_SET_COMPARE(driver->TIM_Handle,
-                                  driver->TIM_Channel,
-                                  0);
-                                    for (uint8_t i = 0u; i < 8u; ++i)
-                                        outputMode[i] = OUTPUT_MODE_GENERIC_PWM;
-
-
-            driver->on = false;
-
-            driver->retry_tick = xTaskGetTickCount();
-            driver->state_retry = RETRY_TRYING;
-        }
-    }
-
-    // Loop de retry
-    if(driver->state_retry == RETRY_TRYING)
-    {
-        if(xTaskGetTickCount() - driver->retry_tick >
-           pdMS_TO_TICKS(driver->timer_wait_overcurrent))
-        {
-            if(driver->retry_count < driver->max_retry_count)
-            {
-                driver->retry_count++;
-
-                retryDriver(driver);
-
-                // Reinicia timer de retry (fica em TRYING)
-                driver->retry_tick = xTaskGetTickCount();
-            }
-            else
-            {
-                driver->state_retry = RETRY_FAIL;
-            }
-        }
-    }
-}
 void OutputTask(void *argument)
 {
     UpdateCommands();
