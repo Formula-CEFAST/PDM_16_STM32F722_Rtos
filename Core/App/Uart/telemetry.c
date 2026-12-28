@@ -12,6 +12,7 @@
 #include "tim.h"
 #include "app_data.h"
 #include "Adc/adc_manager.h"
+#include "Saidas/output_protection.h"
 #include "BootProtocol/boot_protocol.h"
 
 static bool active;
@@ -99,6 +100,16 @@ static void Collect(Telemetry_Data *data)
         if (canOutStatus[i] != 0u)
             data->canOut |= (uint8_t)(1u << i);
         data->canPwm[i] = genericPWMDuty[i];
+    }
+
+    _Static_assert(TELEMETRY_PROTECTED_COUNT == PROTECTED_OUTPUTS, "PC7 a PC8");
+    for (uint32_t i = 0u; i < PROTECTED_OUTPUTS; ++i)
+    {
+        const Overcurrent *const oc = &outputProtection[i];
+        data->protection[i] = (Telemetry_Protection){
+            .state = (uint8_t)(oc->state | (oc->noReading ? TELEMETRY_NO_READING : 0u)),
+            .retries = oc->retries, .trips = oc->trips, .peak = oc->peak, .longestMs = oc->longestMs,
+        };
     }
 
     ADC_GetDiagnostics(&data->shortToVbat, &data->adc1Rejected, &data->adc2Overruns);

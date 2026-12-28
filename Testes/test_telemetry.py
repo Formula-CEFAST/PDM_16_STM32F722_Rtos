@@ -38,9 +38,12 @@ class TelemetryTest(unittest.TestCase):
         self.assertEqual([i for i, on in enumerate(t.can_out) if on], [1, 7])
         self.assertEqual(t.can_pwm, (0, 10, 20, 30, 40, 50, 60, 100))
         self.assertEqual((t.adc1_rejected, t.adc2_overruns), (7, 65535))
+        self.assertEqual(t.protection, {
+            "PC7": ("normal", False, 0, 0, 0, 0), "PC6": ("cortada", True, 255, 1000, 4095, 650),
+            "PB14": ("contando", False, 2, 3, 4, 5), "PC8": ("bloqueada", False, 3, 4, 2000, 65535)})
 
     def test_wrong_version_or_size(self):
-        for bad in (b"", b"\x02" + self.payload[1:], self.payload[:-1], self.payload + b"\0"):
+        for bad in (b"", b"\x01" + self.payload[1:], self.payload[:-1], self.payload + b"\0"):
             with self.assertRaises(ValueError):
                 tel.decode(bad)
 

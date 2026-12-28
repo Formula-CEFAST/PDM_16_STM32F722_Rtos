@@ -106,6 +106,15 @@ static void Check(void)
     REJECT(CONFIG_CHECK_OUTPUT + 9u, c.outputs[OUT_ON_C11].duty_input = 0u);
     REJECT(CONFIG_CHECK_OUTPUT + 5u, c.outputs[OUT_ON_B13].conditions[3].input = 31u);
     REJECT(CONFIG_CHECK_OUTPUT, c.outputs[0].max_current = INFINITY);
+    REJECT(CONFIG_CHECK_OUTPUT, c.outputs[0].amps_per_count = NAN);
+    REJECT(CONFIG_CHECK_OUTPUT, c.outputs[0].amps_per_count = -1.0f);
+    REJECT(CONFIG_CHECK_OUTPUT + 1u, c.outputs[1].adc_zero = 4096u);
+    REJECT(CONFIG_CHECK_OUTPUT + 2u, c.outputs[2].protection = 3u);
+    REJECT(CONFIG_CHECK_OUTPUT + 2u, c.outputs[2].protection = PROTECTION_PROTECT);   /* sem calibracao */
+    REJECT(CONFIG_CHECK_OUTPUT + 2u, c.outputs[2].protection = PROTECTION_PROTECT;
+                                     c.outputs[2].amps_per_count = 0.01f; c.outputs[2].max_current = 0.0f);
+    REJECT(CONFIG_CHECK_OK, c.outputs[2].protection = PROTECTION_PROTECT; c.outputs[2].amps_per_count = 0.01f);
+    REJECT(CONFIG_CHECK_OUTPUT + 4u, c.outputs[4].protection = PROTECTION_WARN);      /* rele nao tem leitura */
     REJECT(CONFIG_CHECK_SERVO, c.servo_input = 30u);
 }
 

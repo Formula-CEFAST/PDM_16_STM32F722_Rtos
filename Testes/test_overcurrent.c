@@ -145,6 +145,26 @@ static void FullScaleIsAlwaysOver(void)
     assert(TimeToCut(SHORT) == 50u);
 }
 
+static void History(void)
+{
+    Begin();
+    cfg.zero = 100u;
+    OnFor(LIMIT + 100u, 300u);                         /* limite conta a partir do zero */
+    assert(oc.longestMs == 0u);
+    OnFor(LIMIT + 101u, 40u);
+    OnFor(OK_, 10u);
+    OnFor(HIGH, 20u);
+    OnFor(OK_, 1000u);
+    assert(oc.longestMs == 40u && oc.peak == HIGH);
+    Overcurrent_ClearHistory(&oc);
+    assert(oc.longestMs == 0u && oc.peak == 0u && oc.trips == 0u);
+
+    Begin();
+    OnFor(SHORT, 250u);                                /* inclui a partida */
+    OnFor(OK_, 10u);
+    assert(oc.longestMs == 250u);
+}
+
 static void MotorStart(void)
 {
     Begin();
@@ -388,6 +408,7 @@ int main(void)
     CutsOnTime();
     LimitAndHysteresis();
     FullScaleIsAlwaysOver();
+    History();
     MotorStart();
     PermanentShortBlocks();
     IntermittentShort();

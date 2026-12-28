@@ -14,6 +14,7 @@
 #include "output_test.h"
 #include "can_list.h"
 #include "config_link.h"
+#include "protection_link.h"
 #include "main.h"
 #include "cmsis_os.h"
 #include "FreeRTOS.h"
@@ -137,6 +138,8 @@ static void LinkTask(void *argument)
                 ConfigLink_OnWrite(&request);
             else if (request.command == CONFIG_SAVE_COMMAND)
                 ConfigLink_OnSave(&request);
+            else if (request.command == PROTECTION_COMMAND)
+                ProtectionLink_OnRequest(&request);
             else if (request.command == BOOT_CMD_RESET)
                 BootService_OnResetRequest(&request);
         }

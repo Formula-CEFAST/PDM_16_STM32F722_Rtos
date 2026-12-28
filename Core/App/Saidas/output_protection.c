@@ -22,6 +22,8 @@ static const uint8_t senseOf[PROTECTED_OUTPUTS] =
 };
 
 Overcurrent outputProtection[PROTECTED_OUTPUTS];
+static volatile bool rearmRequest[PROTECTED_OUTPUTS];
+static volatile bool clearRequest[PROTECTED_OUTPUTS];
 static Overcurrent_Config settings[PROTECTED_OUTPUTS];
 
 static uint32_t lastPeriods;
@@ -31,20 +33,34 @@ static bool     fresh;
 static uint16_t senseValue[PROTECTION_SENSES];
 static uint8_t  senseSamples[PROTECTION_SENSES];
 
+/* Amperes para contagens acima do zero. Sem calibracao, 0: so o ADC no maximo conta. */
+static uint16_t LimitInCounts(const Config_Output *output)
+{
+    if (output->amps_per_count <= 0.0f || output->max_current <= 0.0f)
+        return 0u;
+    const float counts = output->max_current / output->amps_per_count;
+    if (counts >= (float)OVERCURRENT_ADC_FULL)
+        return OVERCURRENT_ADC_FULL;       /* acima do que o ADC mede: corta com ele no maximo */
+    return (counts < 1.0f) ? 1u : (uint16_t)counts;
+}
+
 void OutputProtection_LoadConfig(const PdmConfig *config)
 {
     for (uint32_t i = 0u; i < PROTECTED_OUTPUTS; ++i)
     {
         const Config_Output *output = &config->outputs[i];
         settings[i] = (Overcurrent_Config){
-            .limit = PROTECTION_LIMIT,
-            .start_ms = PROTECTION_START_MS,
-            .trip_ms = output->max_time_overcurrent,
+            .zero = output->adc_zero,
+            .limit = LimitInCounts(output),
+            .start_ms = output->start_ms,
+            .trip_ms = output->trip_ms,
             .retry_delay_ms = output->retry_delay_ms,
             .max_retry = output->max_retry,
-            .mode = PROTECTION_MODE,
+            .mode = output->protection,        /* Config_Protection tem os valores de Overcurrent_Mode */
         };
         Overcurrent_Reset(&outputProtection[i]);
+        rearmRequest[i] = false;
+        clearRequest[i] = false;
     }
 }
 
@@ -71,9 +87,41 @@ void OutputProtection_NewReadings(uint32_t periods, const uint16_t value[PROTECT
     memcpy(senseSamples, samples, sizeof(senseSamples));
 }
 
+void OutputProtection_RequestRearm(uint8_t mask)
+{
+    for (uint32_t i = 0u; i < PROTECTED_OUTPUTS; ++i)
+    {
+        if ((mask & (1u << i)) != 0u)
+            rearmRequest[i] = true;
+    }
+}
+
+void OutputProtection_RequestClear(uint8_t mask)
+{
+    for (uint32_t i = 0u; i < PROTECTED_OUTPUTS; ++i)
+    {
+        if ((mask & (1u << i)) != 0u)
+            clearRequest[i] = true;
+    }
+}
+
 bool OutputProtection_Update(Config_OutputId output, bool commanded, bool readable)
 {
-    if (output >= PROTECTED_OUTPUTS || elapsedMs == 0u)
+    if (output >= PROTECTED_OUTPUTS)
+        return false;
+    if (clearRequest[output])
+    {
+        clearRequest[output] = false;
+        Overcurrent_ClearHistory(&outputProtection[output]);
+    }
+    if (rearmRequest[output])
+    {
+        const bool released = OutputProtection_IsCut(output);
+        rearmRequest[output] = false;
+        Overcurrent_Rearm(&outputProtection[output]);
+        return released;
+    }
+    if (elapsedMs == 0u)
         return false;
 
     const uint8_t sense = senseOf[output];

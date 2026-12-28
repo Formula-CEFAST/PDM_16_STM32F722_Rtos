@@ -8,7 +8,7 @@
    PdmConfig vai igual para a Flash e para o Pitwall: mudou um campo, mude CONFIG_VERSION e o
    electron/pdm/config.ts do Pitwall. */
 
-#define CONFIG_VERSION        2u
+#define CONFIG_VERSION        3u
 #define CONFIG_NAME_SIZE      24u             /* UTF-8, completado com zeros */
 #define CONFIG_MAX_INPUTS     32u
 #define CONFIG_MAX_CONDITIONS 4u
@@ -41,17 +41,26 @@ typedef struct
     uint8_t reserved[2];
 } Config_Condition;
 
+/* So as saidas com leitura de corrente: OUT_PC7 a OUT_PC8. PROTECT exige calibracao e max_current. */
+typedef enum { PROTECTION_OFF = 0, PROTECTION_WARN, PROTECTION_PROTECT } Config_Protection;
+#define CONFIG_PROTECTED_OUTPUTS 4u
+
 typedef struct
 {
     Config_Condition conditions[CONFIG_MAX_CONDITIONS];
-    float    max_current;    /* este e os de retentativa ainda nao tem efeito: */
-    uint16_t retry_delay_ms; /* a protecao de sobrecorrente nao esta ativa */
+    float    max_current;    /* A. Este e os 5 seguintes, max_retry e protection sao da sobrecorrente */
+    float    amps_per_count; /* corrente de cada contagem do ADC; 0 = ainda sem calibracao */
+    uint16_t adc_zero;       /* contagens lidas sem corrente */
+    uint16_t retry_delay_ms;
+    uint16_t start_ms;       /* depois de ligar, corrente alta e tolerada por esse tempo */
+    uint16_t trip_ms;        /* depois da partida, tempo acima do limite ate cortar */
     uint8_t  any;            /* 1: basta uma condicao (OU). 0: todas (E) */
     uint8_t  on_duty;        /* duty com a logica verdadeira */
     uint8_t  duty_input;     /* duty com a logica falsa; CONFIG_NO_INPUT = desligada */
     uint8_t  soft_start;     /* vale para a logica e para o modo de teste */
-    uint8_t  max_retry;
-    uint8_t  max_time_overcurrent;
+    uint8_t  max_retry;      /* 255 = tenta para sempre */
+    uint8_t  protection;     /* Config_Protection */
+    uint8_t  reserved[2];
     char     name[CONFIG_NAME_SIZE];
 } Config_Output;
 
@@ -75,7 +84,7 @@ typedef struct
 } PdmConfig;
 
 _Static_assert(sizeof(Config_CanInput) == 40u && sizeof(Config_Condition) == 12u &&
-               sizeof(Config_Output) == 84u && sizeof(PdmConfig) == 2124u, "formato gravado mudou");
+               sizeof(Config_Output) == 96u && sizeof(PdmConfig) == 2244u, "formato gravado mudou");
 
 extern PdmConfig pdmConfig;          /* em uso; comeca com o padrao */
 

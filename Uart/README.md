@@ -26,9 +26,9 @@ O código da PDM fica em `Core/App/Uart/`, porque o CubeIDE só compila o que es
 
 A sequência do quadro `0x90` sobe de 1 em 1: um salto mostra pacote perdido.
 
-## Pacote, versão 1
+## Pacote, versão 2
 
-87 bytes, little-endian, sem espaços entre os campos.
+119 bytes, little-endian, sem espaços entre os campos.
 
 | Posição | Tipo | Campo |
 | --- | --- | --- |
@@ -50,6 +50,17 @@ A sequência do quadro `0x90` sobe de 1 em 1: um salto mostra pacote perdido.
 | 75 | 8 × u8 | `genericPWMDuty` |
 | 83 | u16 | Leituras do ADC1 descartadas |
 | 85 | u16 | Períodos do ADC2 perdidos |
+| 87 | 4 × 8 bytes | Sobrecorrente de PC7, PC6, PB14 e PC8, nessa ordem |
+
+Cada bloco da sobrecorrente:
+
+| Posição | Tipo | Campo |
+| --- | --- | --- |
+| 0 | u8 | Estado: 0 normal, 1 contando, 2 aviso, 3 cortada, 4 bloqueada. Bit 7: ligada sem leitura de corrente |
+| 1 | u8 | Tentativas seguidas |
+| 2 | u16 | Quantas vezes cortou, ou avisou no modo só avisa |
+| 4 | u16 | Pico, em contagens do ADC |
+| 6 | u16 | Maior tempo seguido acima do limite, em ms |
 
 Os valores das smart switches e dos sensores são **contagens do ADC (0 a 4095)**, não ampères.
 Mudou o formato, mude `TELEMETRY_PACKET_VERSION` e a tabela.
@@ -73,7 +84,7 @@ A resposta `0x91` tem 1 byte: 0 aceito, 1 fora do modo de teste, 2 comando invá
   voltam para a CAN. Só um novo "entra" religa.
 - A PDM recusa o modo com o motor ligado: rotação na mensagem 1520, bytes 6 e 7, recebida há menos
   de 2 s. Sem essa mensagem, ela entende que o motor está desligado.
-- A proteção de sobrecorrente do firmware ainda não está ativa.
+- A sobrecorrente vale também neste modo, mas uma saída configurada para só avisar não é cortada.
 
 ## Qual mensagem CAN ativa cada saída
 
@@ -106,6 +117,11 @@ PDM volta ao padrão. Mude junto o `electron/pdm/config.ts` do Pitwall.
 Estados: 0 = certo, 2 = inválido, 4 = erro na Flash, 5 = CRC errado, 9 = recusado porque há saída ligada.
 Gravar para o processador por até 0,2 s, por isso a PDM só aceita com as saídas desligadas.
 
+## Sobrecorrente
+
+Comando `0x16`, com 2 bytes: a ação (0 rearma, 1 limpa pico, avisos e tempo) e as saídas (bit 0 PC7, 1 PC6,
+2 PB14, 3 PC8). A resposta `0x96` tem 1 byte: 0 aceito, 2 comando inválido. O estado vem na telemetria.
+
 ## Lista de mensagens CAN
 
 Comando `0x12`, com 1 byte: a posição inicial. A resposta `0x92` traz até 14 IDs. Repita com a
@@ -129,4 +145,5 @@ Precisa de Python com `pyserial`. O teste também precisa de `gcc` para PC.
 python Uart/Host/pdm_telemetry.py COM4 --segundos 10
 python Testes/test_telemetry.py
 python Testes/test_output_logic.py
+python Testes/Simulacao/simular.py
 ```

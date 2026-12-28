@@ -41,5 +41,13 @@ void Telemetry_Encode(const Telemetry_Data *data, uint8_t output[TELEMETRY_PAYLO
     for (uint32_t i = 0u; i < 8u; ++i)
         *out++ = data->canPwm[i];
     out = Put16(out, data->adc1Rejected);
-    (void)Put16(out, data->adc2Overruns);
+    out = Put16(out, data->adc2Overruns);
+    for (uint32_t i = 0u; i < TELEMETRY_PROTECTED_COUNT; ++i)
+    {
+        *out++ = data->protection[i].state;
+        *out++ = data->protection[i].retries;
+        out = Put16(out, data->protection[i].trips);
+        out = Put16(out, data->protection[i].peak);
+        out = Put16(out, data->protection[i].longestMs);
+    }
 }

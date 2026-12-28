@@ -204,13 +204,27 @@ bloquear fica em [overcurrent.c](../Core/App/Saidas/overcurrent.c).
 | PB14 e PB12 | Servos | SW4, só a corrente da PB14 |
 | PC8 | Ventoinha | SW1 |
 
-**Por enquanto ela só avisa e não desliga nada** (`PROTECTION_MODE`). Como a corrente ainda não está em ampères,
-só o ADC no máximo conta como corrente alta. O estado fica em `outputProtection`, visível no depurador.
+Os ajustes ficam na configuração, por saída:
+
+| Campo | Para que serve | Padrão |
+| --- | --- | --- |
+| `protection` | Desligada, só avisa, ou corta a saída | Só avisa |
+| `max_current` | Limite, em ampères | 20, 6, 20 e 10 A (PC7, PC6, PB14, PC8) |
+| `amps_per_count`, `adc_zero` | Calibração do sensor | 0, sem calibração |
+| `start_ms` | Tolera a corrente de partida | 1500 ms com soft start, 500 ms sem |
+| `trip_ms` | Tempo acima do limite até cortar | 100 ms |
+| `retry_delay_ms`, `max_retry` | Espera e tentativas. 255 = para sempre | 1000 ms e 3. Bomba de combustível: 255 |
+
+**O padrão só avisa e não desliga nada.** Cortar exige `max_current` e `amps_per_count` preenchidos. Sem
+calibração, só o ADC no máximo conta como corrente alta. A partida com soft start precisa de mais de 1000 ms,
+que é a duração da rampa: a corrente continua alta até o motor ganhar velocidade.
+
+Uma saída bloqueada volta com o comando desligado por 1 s, com o botão Rearmar do Pitwall ou ao religar a PDM.
 
 ## 5. Configuração
 
 Tudo que pode mudar sem mexer na placa fica em um `struct` só,
-[pdm_config.h](../Core/App/Config/pdm_config.h). O mesmo bloco de 2124 bytes vai para a Flash e para o Pitwall.
+[pdm_config.h](../Core/App/Config/pdm_config.h). O mesmo bloco de 2244 bytes vai para a Flash e para o Pitwall.
 
 ```mermaid
 classDiagram
@@ -229,7 +243,9 @@ classDiagram
         conditions[4]
         any, on_duty, duty_input
         soft_start
-        max_current, max_retry
+        protection, max_current, max_retry
+        amps_per_count, adc_zero
+        start_ms, trip_ms, retry_delay_ms
         name
     }
     class Config_Condition {
@@ -367,7 +383,8 @@ servos ou o ESC. As AlwaysOn não contam. Uma AlwaysOn com condição desliga ao
 mensagem chegar de novo.
 
 Atualizar o firmware não mexe no setor 2. Se `CONFIG_VERSION` mudar, as gravações antigas são ignoradas.
-A versão 2 trouxe as AlwaysOn: depois de instalar esse firmware, grave a configuração de novo pelo Pitwall.
+A versão 2 trouxe as AlwaysOn, e a 3, a sobrecorrente. Um firmware com versão nova ignora a configuração
+gravada e usa o padrão: antes de instalar, use Salvar versão no Pitwall, e depois Gravar na PDM.
 
 ## 7. UART
 
@@ -387,6 +404,7 @@ A resposta repete a sequência e soma `0x80` ao comando.
 | `0x11` | Modo de teste das saídas | `output_test.c` |
 | `0x12` | Lista de mensagens CAN | `can_list.c` |
 | `0x13`, `0x14`, `0x15` | Ler, enviar e gravar a configuração | `config_link.c` |
+| `0x16` | Rearmar uma saída cortada ou limpar o histórico | `protection_link.c` |
 
 ```mermaid
 flowchart LR
@@ -399,7 +417,7 @@ flowchart LR
 A recepção usa DMA porque a interrupção do ADC1 demora mais que um byte. Recebendo por interrupção, a PDM
 perdia cerca de 0,6% dos bytes.
 
-**Telemetria:** 87 bytes a cada 100 ms, só enquanto o PC pede. Sem pedido por 3 s, ela para.
+**Telemetria:** 119 bytes a cada 100 ms, só enquanto o PC pede. Sem pedido por 3 s, ela para.
 
 **Modo de teste:** as travas ficam na PDM, para valerem mesmo se o PC travar
 ([output_test.c](../Core/App/Uart/output_test.c)):
@@ -517,11 +535,12 @@ Testes no PC, sem a placa (Python e `gcc`):
 ```powershell
 python Testes/test_output_logic.py
 python Testes/test_telemetry.py
+python Testes/Simulacao/simular.py
 python Bootloader/Tests/test_host.py
 ```
 
 O primeiro testa a lógica das saídas, a sobrecorrente e a gravação da configuração, com queda de energia em cada
-palavra.
+palavra. O `simular.py` roda o firmware de verdade contra motores, curtos e valores de ADC simulados.
 
 ## 11. O que foi testado e o que falta
 
@@ -543,6 +562,6 @@ Ainda falta:
 - [ ] Conferir no carro o byte dos CAN outputs: o código antigo lia o byte 1 da 1572, e o novo lê o byte 2.
 - [ ] Medir o uso do processador com a CAN do carro.
 - [ ] Converter as correntes para ampères. Faltam os valores de RSENSE.
-- [ ] **Proteção de sobrecorrente: hoje só avisa. Falta levar modo e limites para a configuração e testar na placa.**
+- [ ] **Proteção de sobrecorrente: só avisa até a calibração. Falta testar na placa e acertar os limites com carga.**
 - [ ] Resistor de pull-down no PC12: solto, o relé do alternador vai para nível alto.
 - [ ] Decidir sobre a detecção de queda de tensão (BOR) e a proteção de escrita do bootloader.

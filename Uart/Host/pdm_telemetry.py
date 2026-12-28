@@ -14,15 +14,19 @@ HEADER = struct.Struct("<2sBBHH")
 TELEMETRY = 0x10
 RESPONSE = 0x80
 MAX_PAYLOAD = 256
-PACKET_VERSION = 1
+PACKET_VERSION = 2
 # O mesmo formato de Core/App/Uart/telemetry_packet.c
-PACKET = struct.Struct("<BBIHh8H4H4H4H4HH4H5BBB8BHH")
+PACKET = struct.Struct("<BBIHh8H4H4H4H4HH4H5BBB8BHHBBHHHBBHHHBBHHHBBHHH")
 PWM_NAMES = ("PB14", "PB15", "PC6", "PC7", "PC8")
+PROTECTED_NAMES = ("PC7", "PC6", "PB14", "PC8")
+PROTECTION_STATES = ("normal", "contando", "aviso", "cortada", "bloqueada")
 PIN_NAMES = ("BUCK_2 PB12", "Alternador PC12", "PA8", "PA9", "PA10", "PB13", "PC11")
 
 Telemetry = namedtuple("Telemetry", "short_to_vbat uptime_ms vdda_mv mcu_temp_c sw_current "
                        "sw_voltage sw_temp sw5 sw6 sensor_current spare_mv pwm pins can_out "
-                       "can_pwm adc1_rejected adc2_overruns")
+                       "can_pwm adc1_rejected adc2_overruns protection")
+# peak em contagens do ADC; longest_ms = maior tempo seguido acima do limite
+Protection = namedtuple("Protection", "state no_reading retries trips peak longest_ms")
 
 
 def make_frame(command, sequence, payload=b""):
@@ -43,7 +47,9 @@ def decode(payload):
         pwm=dict(zip(PWM_NAMES, v[34:39])),
         pins={name: bool(v[39] >> bit & 1) for bit, name in enumerate(PIN_NAMES)},
         can_out=tuple(bool(v[40] >> bit & 1) for bit in range(8)), can_pwm=v[41:49],
-        adc1_rejected=v[49], adc2_overruns=v[50])
+        adc1_rejected=v[49], adc2_overruns=v[50],
+        protection={name: Protection(PROTECTION_STATES[v[at] & 0x7F], bool(v[at] & 0x80), *v[at + 1:at + 5])
+                    for name, at in zip(PROTECTED_NAMES, range(51, 71, 5))})
 
 
 class FrameReader:
@@ -117,8 +123,10 @@ def main():
     def show(t):
         on = [f"{name} {duty}%" for name, duty in t.pwm.items() if duty]
         on += [name for name, high in t.pins.items() if high]
+        over = [f"{name} {p.state}" for name, p in t.protection.items() if p.state != "normal"]
         print(f"{t.uptime_ms / 1000:9.1f} s  VDDA {t.vdda_mv} mV  {t.mcu_temp_c:.1f} C  "
-              f"SW1-4 {[pair[0] for pair in t.sw_current]}  ligadas: {', '.join(on) or 'nenhuma'}")
+              f"SW1-4 {[pair[0] for pair in t.sw_current]}  ligadas: {', '.join(on) or 'nenhuma'}"
+              f"{'  sobrecorrente: ' + ', '.join(over) if over else ''}")
 
     with serial.Serial(args.porta, 115200, timeout=0.05, write_timeout=1) as port:
         received, lost, bad = receive(port, args.segundos, show)

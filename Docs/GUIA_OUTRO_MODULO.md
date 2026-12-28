@@ -48,7 +48,7 @@ flowchart LR
 | Comando | Uso |
 | --- | --- |
 | `0x01`, `0x03` a `0x06` | Bootloader. Não use para outra coisa |
-| `0x10` a `0x15` | PDM |
+| `0x10` a `0x16` | PDM |
 | `0x20` em diante | Livres. Sugestão: uma faixa por módulo, como `0x20` a `0x2F` para a MAQ |
 
 Com uma faixa para cada módulo, o Pitwall não confunde uma placa com outra.

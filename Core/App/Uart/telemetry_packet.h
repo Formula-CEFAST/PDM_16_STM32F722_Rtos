@@ -4,10 +4,21 @@
 #include <stdint.h>
 
 /* Mude a versao sempre que o formato mudar: o painel recusa versao desconhecida. */
-#define TELEMETRY_PACKET_VERSION 1u
-#define TELEMETRY_PAYLOAD_SIZE   87u
+#define TELEMETRY_PACKET_VERSION 2u
+#define TELEMETRY_PAYLOAD_SIZE   119u
 
 #define TELEMETRY_PWM_COUNT 5u
+#define TELEMETRY_PROTECTED_COUNT 4u
+#define TELEMETRY_NO_READING 0x80u     /* somado ao estado: saida ligada e ADC sem responder */
+
+typedef struct
+{
+    uint8_t  state;                  /* Overcurrent_State */
+    uint8_t  retries;
+    uint16_t trips;                  /* cortes, ou avisos no modo "so avisa" */
+    uint16_t peak;                   /* contagens */
+    uint16_t longestMs;              /* maior tempo seguido acima do limite */
+} Telemetry_Protection;
 
 /* Correntes, tensoes e temperaturas das SW vao em contagens do ADC (0..4095). */
 typedef struct
@@ -29,6 +40,7 @@ typedef struct
     uint8_t  canPwm[8];              /* genericPWMDuty */
     uint16_t adc1Rejected;
     uint16_t adc2Overruns;
+    Telemetry_Protection protection[TELEMETRY_PROTECTED_COUNT];   /* PC7, PC6, PB14, PC8 */
 } Telemetry_Data;
 
 /* Escreve TELEMETRY_PAYLOAD_SIZE bytes, little-endian, sem espacos entre campos. */

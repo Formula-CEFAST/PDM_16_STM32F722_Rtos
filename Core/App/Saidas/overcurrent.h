@@ -27,7 +27,8 @@ typedef enum
 
 typedef struct
 {
-    uint16_t limit;          /* contagens do ADC; 0 = so o ADC no maximo conta */
+    uint16_t zero;           /* contagens sem corrente */
+    uint16_t limit;          /* contagens acima de zero; 0 = so o ADC no maximo conta */
     uint16_t start_ms;       /* depois de ligar, corrente alta e tolerada por esse tempo */
     uint16_t trip_ms;        /* depois da partida, tempo acima do limite ate cortar */
     uint16_t retry_delay_ms;
@@ -51,9 +52,11 @@ typedef struct
     bool     noReading;      /* saida ligada e o ADC sem responder */
     uint8_t  retries;        /* tentativas ja feitas */
     uint16_t trips;          /* cortes, ou avisos no modo WARN, desde o ultimo Reset */
-    uint16_t peak;           /* maior leitura desde o ultimo Reset */
+    uint16_t peak;           /* maior leitura, em contagens */
+    uint16_t longestMs;      /* maior tempo seguido acima do limite, contando a partida */
     uint32_t onMs;           /* contadores internos */
     uint32_t overMs;
+    uint32_t aboveMs;
     uint32_t waitMs;
     uint32_t goodMs;
     uint32_t offMs;
@@ -63,8 +66,10 @@ typedef struct
 /* Esquece tudo, inclusive um bloqueio. Chame ao trocar a configuracao. */
 void Overcurrent_Reset(Overcurrent *oc);
 
-/* Libera a saida e zera as tentativas. O historico (trips e peak) fica. */
+/* Libera a saida e zera as tentativas. O historico (trips, peak e longestMs) fica. */
 void Overcurrent_Rearm(Overcurrent *oc);
+
+void Overcurrent_ClearHistory(Overcurrent *oc);
 
 /* Chame uma vez por periodo de PWM. */
 void Overcurrent_Step(Overcurrent *oc, const Overcurrent_Config *config, const Overcurrent_Input *input);

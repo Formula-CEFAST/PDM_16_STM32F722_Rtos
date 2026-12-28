@@ -61,19 +61,21 @@ PdmConfig pdmConfig =
         [OUT_PC7]  = { .name = "HighCurrent_1",
                              .conditions = BIT_ON(IN_CANOUT_PC7), .on_duty = 100u, .duty_input = IN_PWM3,
                        .soft_start = false, .max_current = 20.0f, .retry_delay_ms = 1000u,
-                       .max_retry = 15u, .max_time_overcurrent = 20u },
+                       .start_ms = 500u, .trip_ms = 100u, .max_retry = 3u, .protection = PROTECTION_WARN },
+        /* start_ms com soft start: a rampa dura 1 s e a corrente fica alta ate o fim dela.
+           Bomba de combustivel: corta e tenta de novo para sempre. */
         [OUT_PC6]  = { .name = "MediumCurrent_2",
                              .conditions = BIT_ON(IN_CANOUT_PC6), .on_duty = 100u, .duty_input = IN_PWM4,
-                       .soft_start = true, .max_current = 6.0f, .retry_delay_ms = 0u,
-                       .max_retry = 15u, .max_time_overcurrent = 20u },
+                       .soft_start = true, .max_current = 6.0f, .retry_delay_ms = 1000u,
+                       .start_ms = 1500u, .trip_ms = 100u, .max_retry = 255u, .protection = PROTECTION_WARN },
         [OUT_PB14] = { .name = "BUCK_1",
                              .conditions = BIT_ON(IN_CANOUT_PB14), .on_duty = 100u, .duty_input = IN_PWM5,
                        .soft_start = true, .max_current = 20.0f, .retry_delay_ms = 1000u,
-                       .max_retry = 15u, .max_time_overcurrent = 20u },
+                       .start_ms = 1500u, .trip_ms = 100u, .max_retry = 3u, .protection = PROTECTION_WARN },
         [OUT_PC8]  = { .name = "HighCurrent_2",
                              .conditions = BIT_ON(IN_CANOUT_PC8), .on_duty = 100u, .duty_input = IN_PWM6,
                        .soft_start = true, .max_current = 10.0f, .retry_delay_ms = 1000u,
-                       .max_retry = 15u, .max_time_overcurrent = 20u },
+                       .start_ms = 1500u, .trip_ms = 100u, .max_retry = 3u, .protection = PROTECTION_WARN },
         /* Rele: so liga e desliga. */
         [OUT_ALTERNATOR] = { .name = "Relé do alternador",
                              .conditions = ONLY_IF(.input = IN_ALTERNATOR, .compare = COMPARE_ABOVE),
@@ -119,6 +121,18 @@ static bool ConditionIsValid(const PdmConfig *config, const Config_Condition *co
     return true;
 }
 
+static bool ProtectionIsValid(const Config_Output *output, uint32_t index)
+{
+    if (!isfinite(output->max_current) || output->max_current < 0.0f ||
+        !isfinite(output->amps_per_count) || output->amps_per_count < 0.0f ||
+        output->adc_zero > 4095u || output->protection > PROTECTION_PROTECT)
+        return false;
+    if (index >= CONFIG_PROTECTED_OUTPUTS)
+        return output->protection == PROTECTION_OFF;
+    return output->protection != PROTECTION_PROTECT ||
+           (output->max_current > 0.0f && output->amps_per_count > 0.0f);
+}
+
 static bool OutputIsValid(const PdmConfig *config, uint32_t index)
 {
     const Config_Output *output = &config->outputs[index];
@@ -132,7 +146,7 @@ static bool OutputIsValid(const PdmConfig *config, uint32_t index)
     const bool dutyOk = output->duty_input == CONFIG_NO_INPUT ||
                         (index < OUT_ALTERNATOR && InputExists(config, output->duty_input));
     return dutyOk && output->any <= 1u && output->soft_start <= 1u && output->on_duty <= 100u &&
-           isfinite(output->max_current) && output->max_current >= 0.0f;
+           ProtectionIsValid(output, index);
 }
 
 uint8_t PdmConfig_Check(const PdmConfig *config)

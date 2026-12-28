@@ -21,6 +21,7 @@ static void Restart(Overcurrent *oc)
     oc->state = OVERCURRENT_NORMAL;
     oc->onMs = 0u;
     oc->overMs = 0u;
+    oc->aboveMs = 0u;
     oc->waitMs = 0u;
     oc->goodMs = 0u;
     oc->noReadingMs = 0u;
@@ -36,6 +37,13 @@ void Overcurrent_Rearm(Overcurrent *oc)
 {
     Restart(oc);
     oc->retries = 0u;
+}
+
+void Overcurrent_ClearHistory(Overcurrent *oc)
+{
+    oc->trips = 0u;
+    oc->peak = 0u;
+    oc->longestMs = 0u;
 }
 
 bool Overcurrent_IsCut(const Overcurrent *oc)
@@ -61,15 +69,18 @@ static void Trip(Overcurrent *oc, const Overcurrent_Config *config)
 /* Saida ligada e com leitura neste periodo. */
 static void CheckCurrent(Overcurrent *oc, const Overcurrent_Config *config, const Overcurrent_Input *input)
 {
-    const uint16_t value = input->value;
-    const bool full = value >= OVERCURRENT_ADC_FULL;
+    const uint32_t value = (input->value > config->zero) ? (uint32_t)input->value - config->zero : 0u;
+    const bool full = input->value >= OVERCURRENT_ADC_FULL;
 
-    if (value > oc->peak)
-        oc->peak = value;
+    if (input->value > oc->peak)
+        oc->peak = input->value;
 
     if (full || (config->limit != 0u && value > config->limit))
     {
         oc->goodMs = 0u;
+        AddTime(&oc->aboveMs, input->elapsed_ms);
+        if (oc->aboveMs > oc->longestMs)
+            oc->longestMs = (oc->aboveMs < UINT16_MAX) ? (uint16_t)oc->aboveMs : UINT16_MAX;
         if (oc->onMs <= config->start_ms || oc->state == OVERCURRENT_WARNING)
             return;                    /* partida, ou ja avisou */
         oc->state = OVERCURRENT_COUNTING;
@@ -79,8 +90,9 @@ static void CheckCurrent(Overcurrent *oc, const Overcurrent_Config *config, cons
         return;
     }
 
+    oc->aboveMs = 0u;
     /* Entre 90% e 100% do limite a contagem fica parada, para nao zerar com o ruido. */
-    if (config->limit == 0u || (uint32_t)value * 10u < (uint32_t)config->limit * 9u)
+    if (config->limit == 0u || value * 10u < (uint32_t)config->limit * 9u)
     {
         oc->state = OVERCURRENT_NORMAL;
         oc->overMs = 0u;
