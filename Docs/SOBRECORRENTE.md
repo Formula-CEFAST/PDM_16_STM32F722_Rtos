@@ -8,7 +8,7 @@ bloqueia. Uma saída com problema não mexe nas outras.
 | 1. Lógica, testada no PC | Pronta |
 | 2. Ligada às saídas do firmware | Pronta |
 | 3. Ajustes na configuração e tela no Pitwall | Pronta |
-| 4. Placa sem atuador, com corrente simulada | Passou na placa de bancada. Falta o potenciômetro nos pinos |
+| 4. Placa sem atuador, com corrente simulada | Passou na placa de bancada, com corrente simulada e com tensão nos pinos |
 | 5. Cargas de verdade e ajuste dos limites | Falta. Depende da calibração dos sensores |
 
 **O padrão de fábrica só avisa, sem desligar nada.** Cortar exige a calibração.
@@ -293,10 +293,46 @@ aviso só aparece a partir de 4000 contagens, cerca de 3,2 V.
 
 O aviso de curto ao +12 V também aparece, porque a tensão continua no pino com a saída desligada.
 
+#### Resultado na placa
+
+Feito em 28/12/2026, na placa de bancada, sem 12 V e sem atuador. No lugar do potenciômetro foi usado um resistor
+fixo, de valor ainda não informado, ligado ao circuito de medição de uma smart switch por vez. Em cada posição, as
+quatro saídas ficaram a 50% por 3 s. **As quatro leituras chegam na saída certa.**
+
+O firmware liga cada saída à sua leitura por esta tabela, em que 0 é o SW1
+([output_protection.c](../Core/App/Saidas/output_protection.c)):
+
+```c
+const uint8_t sense = senseOf[output];     /* PC7 = 2, PC6 = 1, PB14 = 3, PC8 = 0 */
+```
+
+Medianas em contagens do ADC, de 0 a 4095. Em negrito, a leitura que deveria responder:
+
+| Resistor em | SW1 (PC8) | SW2 (PC6) | SW3 (PC7) | SW4 (PB14) | Aviso em |
+| --- | --- | --- | --- | --- | --- |
+| U4, servos (PA6) | 876 | 1041 | 958 | **728** | Nenhuma |
+| U5, bomba de combustível (PA7) | 3286 | **4095** | 3524 | 10 | PC6 |
+| U2, bomba de água (PC4) | 3799 | 3257 | **4095** | 10 | PC7 |
+| U1, ventoinha (PB0) | **4095** | 3268 | 4095 | 10 | PC8 e PC7 |
+
+Na U4, quatro tentativas antes dessa não valeram, porque a ligação ainda estava sendo acertada: o SW4 deu 100, 86,
+1867 (com o resistor em outro ponto) e uma leitura que oscilou de 8 a 728.
+
+- **U4:** o SW4 foi o único parado, e mudou a cada troca de ligação. Ficou em 728, abaixo das 4000 contagens, então
+  **o aviso da PB14 não foi testado com tensão no pino**, só com corrente simulada.
+- **U1:** o aviso na PC7 foi falso. O SW3 parece ter guardado a carga do teste anterior: em cerca de 35 s, sem mexer
+  em nada, caiu de 4095 para 4070.
+- **RSENSE:** parece estar montado só na U4, porque só o SW4 volta para perto de 0 sem o resistor. É uma hipótese:
+  falta conferir na placa.
+- **Entrada solta engana a proteção:** SW1, SW2 e SW3 subiram junto com o vizinho e deram curto falso ao +12 V. Sem
+  o RSENSE, uma saída pode até avisar sobrecorrente sem corrente nenhuma.
+- **Trocas com a placa ligada:** da U4 até a U2, a placa não foi desligada entre as trocas. O certo é desligar antes.
+
 ## 7. O que falta
 
-- [ ] Conferir os quatro pinos com o potenciômetro.
+- [ ] Conferir se o RSENSE da U1, da U2 e da U5 está montado. Sem ele, não ligue o modo que corta.
+- [ ] Repetir a tensão no pino da PB14 acima de 4000 contagens, para ver o aviso.
 - [ ] Calibrar: `adc_zero` e `amps_per_count` de cada saída.
-- [ ] Confirmar o RSENSE montado. Com 3,9k, o ADC chega ao máximo perto de 11,7 A. Com 500 Ω, perto de 91 A.
+- [ ] Confirmar o valor de cada RSENSE. Com 3,9k, o ADC chega ao máximo perto de 11,7 A. Com 500 Ω, perto de 91 A.
 - [ ] Rever os limites de fábrica: os 6 A da PC6 foram pensados para servo, e ela é a bomba de combustível.
 - [ ] Medir a partida de cada atuador no modo só avisa e só então ligar o modo que corta.
