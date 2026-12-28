@@ -319,7 +319,7 @@ Na U4, quatro tentativas antes dessa não valeram, porque a ligação ainda esta
 1867 (com o resistor em outro ponto) e uma leitura que oscilou de 8 a 728.
 
 - **U4:** o SW4 foi o único parado, e mudou a cada troca de ligação. Ficou em 728, abaixo das 4000 contagens, então
-  **o aviso da PB14 não foi testado com tensão no pino**, só com corrente simulada.
+  não gerou aviso com o limite de fábrica. O teste com um limite menor está logo abaixo.
 - **U1:** o aviso na PC7 foi falso. O SW3 parece ter guardado a carga do teste anterior: em cerca de 35 s, sem mexer
   em nada, caiu de 4095 para 4070.
 - **RSENSE da U4:** as 728 contagens dão perto de 430 Ω, se o resistor estava do lado da smart switch. O esquemático
@@ -328,11 +328,35 @@ Na U4, quatro tentativas antes dessa não valeram, porque a ligação ainda esta
   vizinho e deram curto falso ao +12 V. Sem o RSENSE, uma saída pode até avisar sobrecorrente sem corrente nenhuma.
 - **Trocas com a placa ligada:** da U4 até a U2, a placa não foi desligada entre as trocas. O certo é desligar antes.
 
+#### Aviso dos servos (PB14) com limite menor
+
+Com o resistor de 2k, a U4 não chega às 4000 contagens. Por isso baixei o limite só da PB14, no modo só avisa, usando
+os campos da calibração. **Os valores são só para o teste, e não uma calibração:**
+
+| Campo da PB14 | Fábrica | Teste |
+| --- | --- | --- |
+| `max_current` | 20 A | 3,125 A |
+| `amps_per_count` | 0 | 0,0078125 |
+| `adc_zero` | 0 | 0 |
+| Limite que resulta | ADC a partir de 4000 | 3,125 / 0,0078125 = 400 contagens |
+
+As quatro saídas ficaram a 50% por cerca de 3 s em cada rodada:
+
+| Limite | SW4 | Resultado na PB14 |
+| --- | --- | --- |
+| De fábrica | 728 | Não avisou |
+| 400 contagens | 728 | **Avisou 1600 ms depois de ligar.** PB14 e PB12 continuaram ligadas |
+| 1000 contagens | Caiu de 730 para 10 | Não valeu: o resistor perdeu o contato no meio |
+
+Os 1600 ms são os 1500 ms de `start_ms` mais os 100 ms de `trip_ms`. A telemetria chega a cada 100 ms, então essa é a
+precisão da medida. Nenhuma outra saída avisou nem cortou. No fim, a configuração original voltou, conferida byte a
+byte. Falta repetir o limite de 1000 com o contato firme, para confirmar que abaixo do limite não há aviso.
+
 ## 7. O que falta
 
 - [ ] Conferir na placa oficial se o RSENSE das quatro está montado. Na de bancada, só o da U4 está. Sem ele, não ligue
   o modo que corta.
-- [ ] Repetir a tensão no pino da PB14 acima de 4000 contagens, para ver o aviso.
+- [ ] Opcional: repetir na PB14 o limite de 1000 contagens, com o resistor firme. Não pode avisar.
 - [ ] Calibrar: `adc_zero` e `amps_per_count` de cada saída.
 - [ ] Confirmar o valor de cada RSENSE. Com 3,9k, o ADC chega ao máximo perto de 11,7 A. Com 500 Ω, perto de 91 A.
 - [ ] Rever os limites de fábrica: os 6 A da PC6 foram pensados para servo, e ela é a bomba de combustível.
