@@ -48,7 +48,7 @@ A mesma UART serve para atualizar o firmware, ver os dados ao vivo, testar saíd
 | PB11, PB10 | Servos 1 e 2 | 0 | Generic PWM 1 |
 | PB9, PB7, PB8 | PWM 1, 2 e 5 (ESC) | 1 | Generic PWM 2 |
 | PB15 | MediumCurrent_1 | | Mantida em zero no código (`force_zero`) |
-| PB13, PA8, PA9, PA10, PC11 | AlwaysOn | | Sempre ligadas, ou lógica se tiver condição |
+| PB13, PA8, PA9, PA10, PC11, PC9 | AlwaysOn | | Sempre ligadas, ou lógica se tiver condição |
 
 O canal é a posição em `genericPWMDuty` e `canOutStatus`. Quem comanda cada saída é o padrão de fábrica, e
 pode ser mudado pelo Pitwall.
@@ -213,13 +213,13 @@ bloquear fica em [overcurrent.c](../Core/App/Saidas/overcurrent.c).
 ## 5. Configuração
 
 Tudo que pode mudar sem mexer na placa fica em um `struct` só,
-[pdm_config.h](../Core/App/Config/pdm_config.h). O mesmo bloco de 2244 bytes vai para a Flash e para o Pitwall.
+[pdm_config.h](../Core/App/Config/pdm_config.h). O mesmo bloco de 2340 bytes vai para a Flash e para o Pitwall.
 
 ```mermaid
 classDiagram
     class PdmConfig {
         inputs[32]
-        outputs[10]
+        outputs[11]
         servo_input
         esc_input
     }
@@ -293,7 +293,7 @@ Ou seja: a PC7 segue o Generic PWM 3 e vai a 100% quando o bit 2 do CAN output (
 
 ```text
 0x08000000  Setores 0 e 1    32 KB   Bootloader
-0x08008000  Setor 2          16 KB   Configuração, 7 gravações de 2136 bytes
+0x08008000  Setor 2          16 KB   Configuração, 6 gravações de 2352 bytes
 0x0800C000  Setor 3          16 KB   Metadados da aplicação
 0x08010000  Setores 4 a 7   448 KB   Aplicação
 0x08080000  Fim
@@ -331,7 +331,7 @@ gravada, então uma gravação cortada no meio nunca vale:
 | A energia cai | O que vale ao religar |
 | --- | --- |
 | Durante a gravação | A configuração anterior |
-| Enquanto o setor cheio é apagado, 1 vez a cada 7 gravações | A configuração padrão |
+| Enquanto o setor cheio é apagado, 1 vez a cada 6 gravações | A configuração padrão |
 
 **Gravar pelo Pitwall:**
 
@@ -372,8 +372,26 @@ servos ou o ESC. As AlwaysOn não contam. Uma AlwaysOn com condição desliga ao
 mensagem chegar de novo.
 
 Atualizar o firmware não mexe no setor 2. Se `CONFIG_VERSION` mudar, as gravações antigas são ignoradas.
-A versão 2 trouxe as AlwaysOn, e a 3, a sobrecorrente. Um firmware com versão nova ignora a configuração
-gravada e usa o padrão: antes de instalar, use Salvar versão no Pitwall, e depois Gravar na PDM.
+A versão 2 trouxe as AlwaysOn, a 3, a sobrecorrente, e a 4, a PC9.
+
+A versão 3 é a exceção: ela é aproveitada, e a PC9 entra sempre ligada, como era
+([pdm_config.c](../Core/App/Config/pdm_config.c)). Nada é regravado até o próximo Gravar na PDM:
+
+```c
+memcpy(config, old, before);
+config->outputs[OUT_ON_C9] = alwaysOnC9;
+memcpy(&config->servo_input, &old[before], CONFIG_V3_SIZE - before);
+```
+
+| Teste no PC ([test_config_store.c](../Testes/test_config_store.c)) | Resultado |
+| --- | --- |
+| Setor com 1 a 7 gravações da versão 3 | Vale a última, igual byte a byte, com a PC9 ligada |
+| Queda de energia na primeira gravação nova | Vale a antiga. Com o setor cheio (6 ou 7 antigas), volta ao padrão |
+| Volta ao firmware antigo, grava, e instala o novo de novo | Vale a mais nova |
+| Gravação antiga alterada | Ignorada |
+
+Voltar ao firmware antigo ignora as gravações da versão 4: vale a última da versão 3 que ainda estiver no setor, ou o
+padrão. Antes disso, use Salvar versão no Pitwall.
 
 ## 7. UART
 

@@ -73,7 +73,7 @@ Exemplo: `01 9d 0c e4 0e 8d 00 00` é 41,3 °C, 3,300 V e 3725 s.
 
 ## 109: AlwaysOn e sensores
 
-Um byte por valor, em 0,1 A, até 25,5 A: PA8, PA9, PA10, PB13, PC11 e sensores. Os bytes 6 e 7 são zero.
+Um byte por valor, em 0,1 A, até 25,5 A: PA8, PA9, PA10, PB13, PC11, sensores e PC9. O byte 7 é zero.
 O envio está desligado, como o da 103 (`PDM_CAN_SEND_ALWAYS_ON`). O zero e os ampères por contagem de cada AlwaysOn já
 existem na configuração. Os sensores não têm esses campos, então o byte 5 sai sempre zero.
 
@@ -147,8 +147,8 @@ Falta:
 - [ ] Conferir na placa, com uma corrente conhecida em cada saída.
 - [ ] Calibrar cada AlwaysOn, criar os campos dos sensores e ligar o envio.
 
-**PC9:** alimenta a OUT2 e fica ligado o tempo todo. O bootloader o mantém desligado, e `MX_GPIO_Init` o liga. Nada mais
-mexe nele, e ele não aparece na configuração, na telemetria nem no Pitwall.
+**PC9:** alimenta a OUT2. É uma AlwaysOn como as outras: ligada por padrão, ou com condição. Ela liga quando a
+configuração é lida, junto com as outras, e não mais em `MX_GPIO_Init`.
 
 ## Na Megasquirt
 
