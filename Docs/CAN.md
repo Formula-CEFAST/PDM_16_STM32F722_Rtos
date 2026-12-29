@@ -10,7 +10,7 @@ O que a PDM envia, como a Megasquirt lê e como o envio foi testado. O que ela r
 | 102 | Estado da PDM e heartbeat | 100 ms | Sim |
 | 103 | Corrente das quatro saídas | 100 ms | Só depois da calibração |
 | 105 | Temperatura do chip, 3,3 V e tempo ligada | 1 s | Sim |
-| 109 | Corrente das AlwaysOn e dos sensores | 1 s | Não: só os bytes estão prontos |
+| 109 | Corrente das AlwaysOn e dos sensores | 1 s | Só depois da calibração |
 
 IDs de 11 bits, 8 bytes, velocidade de 1 Mbit/s, a mesma do carro. Os IDs 102 a 109 estão livres nele. IDs e intervalo ficam em
 [pdm_messages.h](../Core/App/Can/pdm_messages.h). Juntas ocupam cerca de 0,3% da rede.
@@ -53,7 +53,8 @@ PC7, PC6, PB14 e PC8, 2 bytes cada, o mais alto primeiro, em 0,1 A. Exemplo: `00
 Está desligada porque, sem calibração, a PDM não sabe converter para ampères. Depois de calibrar, troque para 1:
 
 ```c
-#define PDM_CAN_SEND_CURRENTS 0
+#define PDM_CAN_SEND_CURRENTS  0
+#define PDM_CAN_SEND_ALWAYS_ON 0
 ```
 
 ## 105: placa
@@ -73,7 +74,8 @@ Exemplo: `01 9d 0c e4 0e 8d 00 00` é 41,3 °C, 3,300 V e 3725 s.
 ## 109: AlwaysOn e sensores
 
 Um byte por valor, em 0,1 A, até 25,5 A: PA8, PA9, PA10, PB13, PC11 e sensores. Os bytes 6 e 7 são zero.
-`PdmMessages_AlwaysOn` monta os bytes, mas nada é enviado.
+O envio está desligado, como o da 103 (`PDM_CAN_SEND_ALWAYS_ON`). O zero e os ampères por contagem de cada AlwaysOn já
+existem na configuração. Os sensores não têm esses campos, então o byte 5 sai sempre zero.
 
 **Onde cada corrente é medida**, pelo esquemático (LowCurrentDrivers). A SW5 e a SW6 têm 4 canais e uma leitura só. SEL0
 (PC10) e SEL1 (PA15) escolhem o canal:
@@ -85,16 +87,65 @@ Um byte por valor, em 0,1 A, até 25,5 A: PA8, PA9, PA10, PB13, PC11 e sensores.
 | 2 | 1 | 0 | PC12 (relé), OUT3 | PB13, OUT6 |
 | 3 | 1 | 1 | PC11, OUT0 | PA8, OUT7 |
 
-O número da posição supõe a ordem normal, canal = SEL1 SEL0. **Confirme no datasheet:** o desenho não traz o modelo.
+O número da posição supõe a ordem normal, canal = SEL1 SEL0. **Confirme no datasheet:** o desenho não traz o
+modelo. O provável é o VNQ9025AJ.
 
 Sensores (B17, lida em PC3): os 4 canais estão em paralelo e o seletor está no GND, então só o canal 0 é medido. O total é
 perto de 4 vezes a leitura, se a corrente se dividir igual. A calibração tem de ser feita com a corrente total.
 
+### A troca do seletor
+
+SEL0 e SEL1 são também os das SW1 a SW4, que são a proteção. Por isso o seletor fica na posição 0 e só visita as outras
+([adc_manager.c](../Core/App/Adc/adc_manager.c)):
+
+| Período de 10 ms | Seletor | SW5 e SW6 | SW1 a SW4 |
+| --- | --- | --- | --- |
+| Normal, cerca de 30 seguidos | 0 | Canal 0 | Valem |
+| 1º da visita | Muda para 1, 2 ou 3 | Descartadas | Descartadas |
+| 2º | 1, 2 ou 3 | **Guardadas** | Descartadas |
+| 3º | Volta para 0 | Descartadas | Descartadas |
+
+São 3 visitas por segundo, uma posição em cada. O valor é a mediana das últimas 3 visitas, então demora de 2 a 3 s para
+acompanhar uma mudança. Ele aparece na telemetria e no Pitwall, nos canais 0 a 3 da SW5 e da SW6.
+
+Num período descartado a proteção não recebe amostras: o corte espera, sem zerar a contagem. O filtro e o aviso de
+curto ficam como estavam:
+
+```c
+if (adcSwSkip[buf])
+{
+    for (uint8_t ch = 0; ch < ADC2_CHANNEL_COUNT; ch++)
+        adcSw.validPerCycle[ch] = adcSw.offValidPerCycle[ch] = 0u;
+    return;
+}
+```
+
+O seletor não sai da posição 0 com alguma saída principal na partida, contando, em aviso ou esperando para tentar de
+novo ([output_protection.c](../Core/App/Saidas/output_protection.c)). Enquanto isso durar, os canais 1 a 3 repetem o último valor.
+
+Resultados na [simulação](../Testes/Simulacao/simulacao.c), com o código real e valores absurdos (0, 2500 e 4095) nas SW1
+a SW4 durante as visitas:
+
+| Teste | Resultado |
+| --- | --- |
+| 8 canais da SW5 e da SW6, com troca de valores no meio | Todos certos |
+| Corrente a 85% do limite, com 0, 50 e 100% de duty | Nenhum corte, curto ou "sem leitura" falso |
+| Curto em 340 instantes do ciclo, com corte em 100 ms | Corta entre 106 e 144 ms |
+| O mesmo curto, começando durante a visita | Corta em até 140 ms |
+| Sem visita no meio | Corta entre 105 e 114 ms |
+| Ventoinha com soft start, 1,5 s de partida | Nenhuma visita |
+| Ventoinha travada, 3 novas tentativas | Nenhuma visita até bloquear |
+| Ruído, partidas, travas e curtos de antes | Mesmos cortes de antes |
+
+O atraso máximo é de **30 ms**. O teste achou um erro na primeira versão: logo depois de cada nova tentativa, o seletor saía
+da posição 0 por um instante. Sete erros colocados de propósito foram acusados: não descartar, descartar só o período do
+meio, ler cedo demais, SEL0 e SEL1 trocados, ignorar a proteção, misturar com o canal 0 e visitar demais.
+
 Falta:
 
 - [ ] Confirmar o modelo dos chips e a tabela do seletor.
-- [ ] Alternar o seletor sem atrapalhar a proteção: SEL0 e SEL1 são também os das SW1 a SW4.
-- [ ] Calibrar e guardar o zero e os ampères por contagem na configuração.
+- [ ] Conferir na placa, com uma corrente conhecida em cada saída.
+- [ ] Calibrar cada AlwaysOn, criar os campos dos sensores e ligar o envio.
 
 **PC9:** alimenta a OUT2 e fica ligado o tempo todo. O bootloader o mantém desligado, e `MX_GPIO_Init` o liga. Nada mais
 mexe nele, e ele não aparece na configuração, na telemetria nem no Pitwall.
@@ -222,7 +273,7 @@ foi testado no PC.
 - **Vigia:** as 7 combinações de tarefas paradas são avisadas na volta certa e somem quando a tarefa volta. Sem alarme
   falso com 100 gravações seguidas, com tarefa lenta e quando o contador estoura.
 - **Envio:** sem CAN, sem confirmação, com barramento preso e com cancelamento lento, nunca acumula, e volta sozinho.
-- **Placa virtual, com o mesmo script da placa:** 42 de 42.
+- **Placa virtual, com o mesmo script da placa:** 43 de 43, com a 109.
 - **O script acusa erros:** com os bytes trocados, saídas fora de ordem, intervalo de 130 ms ou ID em hexadecimal, ele falha.
 
 ### Saída completa do script, na placa

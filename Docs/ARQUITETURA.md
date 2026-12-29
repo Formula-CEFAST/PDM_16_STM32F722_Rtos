@@ -548,8 +548,9 @@ else
 ```
 
 O valor publicado é a mediana dos últimos 3 períodos, em **contagens do ADC (0 a 4095)**, não em ampères.
-O mux está fixo na corrente do canal 0. O canal 1, a tensão e a temperatura das smart switches ainda não
-são lidos e aparecem como zero.
+O seletor fica no canal 0 e visita os canais 1 a 3 da SW5 e da SW6, sem usar as SW1 a SW4 nessa hora. Regras e
+testes: [CAN.md](CAN.md#a-troca-do-seletor). O canal 1, a tensão e a temperatura das SW1 a SW4 não são lidos e aparecem
+como zero.
 
 ## 10. Como mudar as coisas
 
