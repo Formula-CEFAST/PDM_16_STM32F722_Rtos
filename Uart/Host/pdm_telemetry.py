@@ -20,7 +20,7 @@ PACKET = struct.Struct("<BBIHh8H4H4H4H4HH4H5BBB8BHHBBHHHBBHHHBBHHHBBHHH")
 PWM_NAMES = ("PB14", "PB15", "PC6", "PC7", "PC8")
 PROTECTED_NAMES = ("PC7", "PC6", "PB14", "PC8")
 PROTECTION_STATES = ("normal", "contando", "aviso", "cortada", "bloqueada")
-PIN_NAMES = ("BUCK_2 PB12", "Alternador PC12", "PA8", "PA9", "PA10", "PB13", "PC11")
+PIN_NAMES = ("BUCK_2 PB12", "Alternador PC12", "PA8", "PA9", "PA10", "PB13", "PC11", "PC9")
 
 Telemetry = namedtuple("Telemetry", "short_to_vbat uptime_ms vdda_mv mcu_temp_c sw_current "
                        "sw_voltage sw_temp sw5 sw6 sensor_current spare_mv pwm pins can_out "

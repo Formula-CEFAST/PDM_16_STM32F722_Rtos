@@ -60,10 +60,10 @@ void MX_GPIO_Init(void)
   HAL_GPIO_WritePin(AlwaysOn_GPIO_Port, AlwaysOn_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_9|SEL0_Pin, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(SEL0_GPIO_Port, SEL0_Pin, GPIO_PIN_SET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(AlwaysOnC11_GPIO_Port, AlwaysOnC11_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOC, AlwaysOnC9_Pin|AlwaysOnC11_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(Alternator_Relay_GPIO_Port, Alternator_Relay_Pin, GPIO_PIN_RESET);
@@ -110,8 +110,8 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(AlwaysOn_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : PC9 AlwaysOnC11_Pin */
-  GPIO_InitStruct.Pin = GPIO_PIN_9|AlwaysOnC11_Pin;
+  /*Configure GPIO pins : AlwaysOnC9_Pin AlwaysOnC11_Pin */
+  GPIO_InitStruct.Pin = AlwaysOnC9_Pin|AlwaysOnC11_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;

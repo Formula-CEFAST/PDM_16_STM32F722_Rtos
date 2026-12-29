@@ -100,6 +100,7 @@ static const struct { GPIO_TypeDef *port; uint16_t pin; } alwaysOnPins[OUT_COUNT
     [OUT_ON_A9  - OUT_FIRST_ALWAYS_ON] = { AlwaysOnA9_GPIO_Port,  AlwaysOnA9_Pin },
     [OUT_ON_A10 - OUT_FIRST_ALWAYS_ON] = { AlwaysOnA10_GPIO_Port, AlwaysOnA10_Pin },
     [OUT_ON_C11 - OUT_FIRST_ALWAYS_ON] = { AlwaysOnC11_GPIO_Port, AlwaysOnC11_Pin },
+    [OUT_ON_C9  - OUT_FIRST_ALWAYS_ON] = { AlwaysOnC9_GPIO_Port,  AlwaysOnC9_Pin },
 };
 static uint8_t onDuty[MAX_INDICE_DRIVERS];             /* por channel */
 

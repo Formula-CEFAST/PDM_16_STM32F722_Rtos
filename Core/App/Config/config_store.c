@@ -4,6 +4,7 @@
  * O setor guarda varios registros em sequencia, e vale o ultimo que estiver certo. Se a
  * energia cair durante uma gravacao, o anterior continua valendo. A excecao e quando o setor
  * enche e precisa ser apagado: uma queda nesse momento volta para a configuracao padrao.
+ * As gravacoes da versao 3, menores, continuam valendo ate a proxima gravacao.
  */
 
 #include "config_store.h"
@@ -23,6 +24,16 @@ typedef struct
 
 #define RECORD_COUNT (CONFIG_FLASH_SIZE / sizeof(Record))
 
+typedef struct
+{
+    uint8_t  config[CONFIG_V3_SIZE];
+    uint32_t version;
+    uint32_t crc;
+    uint32_t magic;
+} RecordV3;
+
+#define RECORD_V3_COUNT (CONFIG_FLASH_SIZE / sizeof(RecordV3))
+
 static const Record *RecordAt(uint32_t index)
 {
     return (const Record *)CONFIG_FLASH_BASE + index;
@@ -33,6 +44,20 @@ static bool IsValid(const Record *record)
     return record->magic == RECORD_MAGIC && record->version == CONFIG_VERSION &&
            record->crc == BootCRC_Calculate((const uint8_t *)&record->config, sizeof(PdmConfig)) &&
            PdmConfig_Check(&record->config) == CONFIG_CHECK_OK;
+}
+
+static bool LoadV3(const RecordV3 *record, PdmConfig *config)
+{
+    static PdmConfig converted;
+
+    if (record->magic != RECORD_MAGIC || record->version != 3u ||
+        record->crc != BootCRC_Calculate(record->config, sizeof(record->config)))
+        return false;
+    PdmConfig_FromV3(record->config, &converted);
+    if (PdmConfig_Check(&converted) != CONFIG_CHECK_OK)
+        return false;
+    *config = converted;
+    return true;
 }
 
 static bool IsErased(const Record *record)
@@ -48,15 +73,24 @@ static bool IsErased(const Record *record)
 
 bool ConfigStore_Load(PdmConfig *config)
 {
-    for (uint32_t i = RECORD_COUNT; i-- > 0u; )
+    const RecordV3 *const old = (const RecordV3 *)CONFIG_FLASH_BASE;
+    uint32_t next = 0u;                /* fim da ultima gravacao valida da versao atual */
+
+    for (uint32_t i = RECORD_COUNT; i-- > 0u && next == 0u; )
     {
         if (IsValid(RecordAt(i)))
         {
             *config = RecordAt(i)->config;
-            return true;
+            next = (i + 1u) * sizeof(Record);
         }
     }
-    return false;
+    /* A mais nova e sempre a que esta mais para o fim do setor. */
+    for (uint32_t i = RECORD_V3_COUNT; i-- > 0u && i * sizeof(RecordV3) >= next; )
+    {
+        if (LoadV3(&old[i], config))
+            return true;
+    }
+    return next != 0u;
 }
 
 bool ConfigStore_Save(const PdmConfig *config)

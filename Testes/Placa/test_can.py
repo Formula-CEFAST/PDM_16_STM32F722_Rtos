@@ -25,7 +25,7 @@ ON_BIT = {"PC7": 0x01, "PC6": 0x02, "PB14": 0x14, "PC8": 0x08}      # a PB12 aco
 RELAY_BIT = 0x40
 # Na ordem da 109: pino, posição na configuração, smart switch e canal
 ALWAYS_ON = (("PA8", 6, "sw6", 3), ("PA9", 7, "sw6", 1), ("PA10", 8, "sw6", 0), ("PB13", 5, "sw6", 2),
-             ("PC11", 9, "sw5", 3))
+             ("PC11", 9, "sw5", 3), None, ("PC9", 10, "sw5", 1))      # None: sensores, sem calibração
 
 
 def ms3(data, offset, size, multiply=1, divide=1, add=0, signed=False):
@@ -165,18 +165,19 @@ def outputs_and_currents(board, report):
 def always_on(board, report):
     board.run(2.2)
     t, data = board.fresh(), board.messages()[ALWAYS_ON_ID][1]
-    read = [ms3(data, i, 1, divide=10) for i in range(6)]
-    expected = [min(max(getattr(t, sw)[channel] - base.ZERO, 0) / 100, 25.5) for _, _, sw, channel in ALWAYS_ON]
+    read = [ms3(data, i, 1, divide=10) for i in range(len(ALWAYS_ON))]
+    names = [a[0] if a else "sensores" for a in ALWAYS_ON]
+    expected = [min(max(getattr(t, a[2])[a[3]] - base.ZERO, 0) / 100, 25.5) if a else 0 for a in ALWAYS_ON]
     report.add("109 com a calibração de teste nas AlwaysOn",
-               "igual às contagens da telemetria: " + ", ".join(f"{a[0]} {e:.1f} A" for a, e in zip(ALWAYS_ON, expected)),
-               f"{', '.join(f'{a[0]} {r} A' for a, r in zip(ALWAYS_ON, read))}, sensores {read[5]} A; bytes {data.hex(' ')}",
-               all(abs(r - e) <= 0.3 for r, e in zip(read, expected)) and read[5] == 0 and data[6:] == bytes(2))
+               "igual às contagens da telemetria: " + ", ".join(f"{n} {e:.1f} A" for n, e in zip(names, expected)),
+               f"{', '.join(f'{n} {r} A' for n, r in zip(names, read))}; bytes {data.hex(' ')}",
+               all(abs(r - e) <= 0.3 for r, e in zip(read, expected)) and read[5] == 0 and data[7] == 0)
 
 
 def calibrated(image):
     """Calibração de teste também nas AlwaysOn: 10 mA por contagem."""
     image = bytearray(image)
-    for _, index, _, _ in ALWAYS_ON:
+    for index in (a[1] for a in ALWAYS_ON if a):
         struct.pack_into("<fH", image, base.OUTPUTS_AT + base.OUTPUT_SIZE * index + 52, 0.01, base.ZERO)
     return bytes(image)
 

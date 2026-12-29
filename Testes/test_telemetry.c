@@ -14,7 +14,7 @@ int main(void)
         .swVoltage = {11, 12, 13, 14}, .swTemp = {21, 22, 23, 24},
         .sw5 = {51, 52, 53, 54}, .sw6 = {61, 62, 63, 64}, .sensorCurrent = 1234,
         .spareMv = {1001, 1002, 1003, 1004}, .pwmPercent = {1, 25, 50, 75, 100},
-        .pins = 0x41, .canOut = 0x82, .canPwm = {0, 10, 20, 30, 40, 50, 60, 100},
+        .pins = 0xC1, .canOut = 0x82, .canPwm = {0, 10, 20, 30, 40, 50, 60, 100},
         .adc1Rejected = 7, .adc2Overruns = 65535,
         .protection = {{0, 0, 0, 0, 0}, {3 | TELEMETRY_NO_READING, 255, 1000, 4095, 650},
                        {1, 2, 3, 4, 5}, {4, 3, 4, 2000, 65535}},

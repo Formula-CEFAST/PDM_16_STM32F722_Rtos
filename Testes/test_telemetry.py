@@ -34,7 +34,7 @@ class TelemetryTest(unittest.TestCase):
         self.assertEqual((t.sw5, t.sw6), ((51, 52, 53, 54), (61, 62, 63, 64)))
         self.assertEqual((t.sensor_current, t.spare_mv), (1234, (1001, 1002, 1003, 1004)))
         self.assertEqual(list(t.pwm.values()), [1, 25, 50, 75, 100])
-        self.assertEqual([n for n, on in t.pins.items() if on], ["BUCK_2 PB12", "PC11"])
+        self.assertEqual([n for n, on in t.pins.items() if on], ["BUCK_2 PB12", "PC11", "PC9"])
         self.assertEqual([i for i, on in enumerate(t.can_out) if on], [1, 7])
         self.assertEqual(t.can_pwm, (0, 10, 20, 30, 40, 50, 60, 100))
         self.assertEqual((t.adc1_rejected, t.adc2_overruns), (7, 65535))

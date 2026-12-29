@@ -46,7 +46,7 @@ A sequência do quadro `0x90` sobe de 1 em 1: um salto mostra pacote perdido.
 | 58 | u16 | Corrente dos sensores |
 | 60 | 4 × u16 | Entradas analógicas livres 1 a 4, em mV |
 | 68 | 5 × u8 | Duty real em %: PB14, PB15, PC6, PC7, PC8 |
-| 73 | u8 | Pinos ligados: bit 0 PB12, 1 PC12, 2 PA8, 3 PA9, 4 PA10, 5 PB13, 6 PC11 |
+| 73 | u8 | Pinos ligados: bit 0 PB12, 1 PC12, 2 PA8, 3 PA9, 4 PA10, 5 PB13, 6 PC11, 7 PC9 |
 | 74 | u8 | `canOutStatus`, um bit por saída |
 | 75 | 8 × u8 | `genericPWMDuty` |
 | 83 | u16 | Leituras do ADC1 descartadas |
@@ -102,12 +102,12 @@ CAN parar, vale o último valor.
 ### Configuração gravada na Flash
 
 O `pdm_config.c` é só o padrão. Ao ligar, a PDM usa a última configuração válida do setor 2 da Flash
-(`config_store.c`). O setor guarda 7 gravações antes de ser apagado, então uma queda de energia durante
+(`config_store.c`). O setor guarda 6 gravações antes de ser apagado, então uma queda de energia durante
 a gravação mantém a anterior. Se ela cair durante o apagamento, a PDM volta ao padrão. Atualizar o
 firmware não mexe nesse setor.
 
 Mudou um campo de `PdmConfig`? Aumente `CONFIG_VERSION`: as configurações já gravadas são ignoradas e a
-PDM volta ao padrão. Mude junto o `electron/pdm/config.ts` do Pitwall.
+PDM volta ao padrão, a não ser que você escreva a conversão, como `PdmConfig_FromV3`. Mude junto o `electron/pdm/config.ts` do Pitwall.
 
 | Comando | Pedido | Resposta |
 | --- | --- | --- |

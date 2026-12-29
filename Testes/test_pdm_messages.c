@@ -72,9 +72,9 @@ int main(void)
     assert(memcmp(data, (const uint8_t[8]){ 0u }, 8u) == 0);
 
     /* 109: um byte por valor, cada um no seu lugar, e nunca da a volta. */
-    const uint16_t alwaysOn[6] = { 1u, 20u, 254u, 255u, 256u, 65535u };
+    const uint16_t alwaysOn[7] = { 1u, 20u, 254u, 255u, 256u, 65535u, 7u };
     PdmMessages_AlwaysOn(alwaysOn, data);
-    assert(memcmp(data, (const uint8_t[]){ 1u, 20u, 254u, 255u, 255u, 255u, 0u, 0u }, 8u) == 0);
+    assert(memcmp(data, (const uint8_t[]){ 1u, 20u, 254u, 255u, 255u, 255u, 7u, 0u }, 8u) == 0);
     assert(fabs(Ms3(data, 1, 1, 1.0, 10.0, 0.0) - 2.0) < 1e-9);
     puts("mensagens da PDM: ok");
     return 0;

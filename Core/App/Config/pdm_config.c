@@ -7,6 +7,8 @@
 
 #include "pdm_config.h"
 #include <math.h>
+#include <stddef.h>
+#include <string.h>
 
 enum
 {
@@ -85,10 +87,21 @@ PdmConfig pdmConfig =
         [OUT_ON_A9]  = ALWAYS_ON("AlwaysOnA9"),
         [OUT_ON_A10] = ALWAYS_ON("AlwaysOnA10"),
         [OUT_ON_C11] = ALWAYS_ON("AlwaysOnC11"),
+        [OUT_ON_C9]  = ALWAYS_ON("AlwaysOnC9"),
     },
     .servo_input = IN_PWM1,
     .esc_input = IN_PWM2,
 };
+
+void PdmConfig_FromV3(const uint8_t old[CONFIG_V3_SIZE], PdmConfig *config)
+{
+    static const Config_Output alwaysOnC9 = ALWAYS_ON("AlwaysOnC9");
+    const size_t before = offsetof(PdmConfig, outputs[OUT_ON_C9]);
+
+    memcpy(config, old, before);
+    config->outputs[OUT_ON_C9] = alwaysOnC9;
+    memcpy(&config->servo_input, &old[before], CONFIG_V3_SIZE - before);
+}
 
 static bool InputExists(const PdmConfig *config, uint8_t input)
 {

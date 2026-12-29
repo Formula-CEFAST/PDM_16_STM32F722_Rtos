@@ -92,7 +92,8 @@ static void Collect(Telemetry_Data *data)
                | PinBit(AlwaysOnA9_GPIO_Port, AlwaysOnA9_Pin, 3u)
                | PinBit(AlwaysOnA10_GPIO_Port, AlwaysOnA10_Pin, 4u)
                | PinBit(AlwaysOn_GPIO_Port, AlwaysOn_Pin, 5u)
-               | PinBit(AlwaysOnC11_GPIO_Port, AlwaysOnC11_Pin, 6u);
+               | PinBit(AlwaysOnC11_GPIO_Port, AlwaysOnC11_Pin, 6u)
+               | PinBit(AlwaysOnC9_GPIO_Port, AlwaysOnC9_Pin, 7u);
 
     data->canOut = 0u;
     for (uint32_t i = 0u; i < 8u; ++i)

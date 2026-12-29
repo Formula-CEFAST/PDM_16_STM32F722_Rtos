@@ -25,7 +25,7 @@
 #endif
 
 #define PDM_MESSAGE_OUTPUTS  4u        /* PC7, PC6, PB14, PC8 */
-#define PDM_MESSAGE_ALWAYS_ON 6u       /* PA8, PA9, PA10, PB13, PC11, sensores */
+#define PDM_MESSAGE_ALWAYS_ON 7u       /* PA8, PA9, PA10, PB13, PC11, sensores, PC9 */
 
 typedef enum
 {
@@ -61,7 +61,7 @@ void PdmMessages_Currents(const uint16_t deciAmps[PDM_MESSAGE_OUTPUTS], uint8_t 
 /* Placa: temperatura do chip em 0,1 C (com sinal), 3,3 V em mV e tempo ligada em segundos. */
 void PdmMessages_Board(float celsius, float volts, uint32_t uptimeMs, uint8_t data[8]);
 
-/* PA8, PA9, PA10, PB13, PC11 e sensores, um byte cada, em 0,1 A. Acima de 25,5 A fica em 255. */
+/* PA8, PA9, PA10, PB13, PC11, sensores e PC9, um byte cada, em 0,1 A. Acima de 25,5 A fica em 255. */
 void PdmMessages_AlwaysOn(const uint16_t deciAmps[PDM_MESSAGE_ALWAYS_ON], uint8_t data[8]);
 
 #endif /* APP_PDM_MESSAGES_H_ */

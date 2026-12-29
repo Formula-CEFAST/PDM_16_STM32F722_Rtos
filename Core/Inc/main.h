@@ -81,6 +81,8 @@ void Error_Handler(void);
 #define AlwaysOnA9_GPIO_Port GPIOA
 #define AlwaysOnA10_Pin GPIO_PIN_10
 #define AlwaysOnA10_GPIO_Port GPIOA
+#define AlwaysOnC9_Pin GPIO_PIN_9
+#define AlwaysOnC9_GPIO_Port GPIOC
 #define SEL1_Pin GPIO_PIN_15
 #define SEL1_GPIO_Port GPIOA
 #define SEL0_Pin GPIO_PIN_10

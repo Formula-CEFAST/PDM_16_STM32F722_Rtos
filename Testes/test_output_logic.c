@@ -156,6 +156,12 @@ static void AlwaysOn(void)
     assert(!OutputLogic_IsOn(OUT_ON_A9));
     pdmConfig.outputs[OUT_ON_A9].conditions[2].input = CONFIG_NO_INPUT;
     assert(OutputLogic_IsOn(OUT_ON_A9));                     /* sem condicao: sempre ligada */
+
+    assert(OutputLogic_IsOn(OUT_ON_C9));                     /* PC9: ligada por padrao, e aceita condicao */
+    pdmConfig.outputs[OUT_ON_C9].conditions[0] = (Config_Condition)COND(20u, COMPARE_ABOVE, 90.0f, 85.0f);
+    assert(!OutputLogic_IsOn(OUT_ON_C9));
+    SendU16(100u, 950);
+    assert(OutputLogic_IsOn(OUT_ON_C9) && OutputLogic_IsOn(OUT_ON_C11));
 }
 
 static void Inputs(void)

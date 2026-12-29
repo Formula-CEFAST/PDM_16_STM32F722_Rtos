@@ -8,7 +8,7 @@
    PdmConfig vai igual para a Flash e para o Pitwall: mudou um campo, mude CONFIG_VERSION e o
    electron/pdm/config.ts do Pitwall. */
 
-#define CONFIG_VERSION        3u
+#define CONFIG_VERSION        4u
 #define CONFIG_NAME_SIZE      24u             /* UTF-8, completado com zeros */
 #define CONFIG_MAX_INPUTS     32u
 #define CONFIG_MAX_CONDITIONS 4u
@@ -69,7 +69,7 @@ typedef struct
 typedef enum
 {
     OUT_PC7 = 0, OUT_PC6, OUT_PB14, OUT_PC8, OUT_ALTERNATOR,
-    OUT_ON_B13, OUT_ON_A8, OUT_ON_A9, OUT_ON_A10, OUT_ON_C11,
+    OUT_ON_B13, OUT_ON_A8, OUT_ON_A9, OUT_ON_A10, OUT_ON_C11, OUT_ON_C9,
     OUT_COUNT,
     OUT_FIRST_ALWAYS_ON = OUT_ON_B13
 } Config_OutputId;
@@ -84,14 +84,20 @@ typedef struct
 } PdmConfig;
 
 _Static_assert(sizeof(Config_CanInput) == 40u && sizeof(Config_Condition) == 12u &&
-               sizeof(Config_Output) == 96u && sizeof(PdmConfig) == 2244u, "formato gravado mudou");
+               sizeof(Config_Output) == 96u && sizeof(PdmConfig) == 2340u, "formato gravado mudou");
 
 extern PdmConfig pdmConfig;          /* em uso; comeca com o padrao */
+
+/* A versao 3 e igual, sem a ultima saida (PC9). */
+#define CONFIG_V3_SIZE (sizeof(PdmConfig) - sizeof(Config_Output))
+
+/* Converte uma configuracao da versao 3: a PC9 entra sempre ligada, como era. */
+void PdmConfig_FromV3(const uint8_t old[CONFIG_V3_SIZE], PdmConfig *config);
 
 #define CONFIG_CHECK_OK     0u
 #define CONFIG_CHECK_INPUT  1u       /* + indice da entrada */
 #define CONFIG_CHECK_OUTPUT 33u      /* + indice da saida */
-#define CONFIG_CHECK_SERVO  43u
+#define CONFIG_CHECK_SERVO  (CONFIG_CHECK_OUTPUT + OUT_COUNT)
 
 /* CONFIG_CHECK_OK, ou o codigo do primeiro item errado. */
 uint8_t PdmConfig_Check(const PdmConfig *config);

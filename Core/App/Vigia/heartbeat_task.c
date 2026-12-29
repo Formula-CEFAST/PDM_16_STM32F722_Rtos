@@ -73,17 +73,21 @@ static void SendCurrents(void)
 static void SendAlwaysOn(void)
 {
     static CanTx_Slot slot;
-    /* Na ordem da mensagem. Canais do esquematico: SW6 = PA10, PA9, PB13 e PA8; SW5, canal 3 = PC11. */
+    /* Na ordem da mensagem. Canais do esquematico: SW6 = PA10, PA9, PB13 e PA8; SW5, canal 3 = PC11 e canal 1 = PC9.
+       Sensores: sem leitura, porque a configuracao ainda nao tem calibracao. */
     static const struct { const float *counts; Config_OutputId output; } source[] = {
         { &adcData.smartswitch6[3], OUT_ON_A8 },  { &adcData.smartswitch6[1], OUT_ON_A9 },
         { &adcData.smartswitch6[0], OUT_ON_A10 }, { &adcData.smartswitch6[2], OUT_ON_B13 },
-        { &adcData.smartswitch5[3], OUT_ON_C11 },
+        { &adcData.smartswitch5[3], OUT_ON_C11 }, { NULL, OUT_COUNT },
+        { &adcData.smartswitch5[1], OUT_ON_C9 },
     };
-    uint16_t deciAmps[PDM_MESSAGE_ALWAYS_ON] = {0};    /* sensores: a configuracao ainda nao tem calibracao */
+    uint16_t deciAmps[PDM_MESSAGE_ALWAYS_ON] = {0};
     uint8_t data[8];
 
     for (uint32_t i = 0u; i < sizeof(source) / sizeof(source[0]); ++i)
     {
+        if (source[i].counts == NULL)
+            continue;
         const Config_Output *const output = &pdmConfig.outputs[source[i].output];
         deciAmps[i] = PdmMessages_DeciAmps(*source[i].counts, output->adc_zero, output->amps_per_count);
     }

@@ -90,5 +90,5 @@ void PdmMessages_AlwaysOn(const uint16_t deciAmps[PDM_MESSAGE_ALWAYS_ON], uint8_
 {
     for (uint32_t i = 0u; i < PDM_MESSAGE_ALWAYS_ON; ++i)
         data[i] = (deciAmps[i] < UINT8_MAX) ? (uint8_t)deciAmps[i] : UINT8_MAX;
-    Put16(&data[6], 0u);
+    data[7] = 0u;
 }
