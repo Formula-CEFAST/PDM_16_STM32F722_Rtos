@@ -35,4 +35,8 @@ void OutputProtection_RequestClear(uint8_t mask);
 bool OutputProtection_IsCut(Config_OutputId output);
 bool OutputProtection_AnyCut(void);
 
+/* false: alguma saida esta na partida, contando, em aviso ou esperando para tentar de novo, e a leitura
+   de corrente nao pode parar. */
+bool OutputProtection_CanPause(void);
+
 #endif /* APP_OUTPUT_PROTECTION_H_ */

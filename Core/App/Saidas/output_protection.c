@@ -152,3 +152,20 @@ bool OutputProtection_AnyCut(void)
     }
     return false;
 }
+
+bool OutputProtection_CanPause(void)
+{
+    for (uint32_t i = 0u; i < PROTECTED_OUTPUTS; ++i)
+    {
+        const Overcurrent *const oc = &outputProtection[i];
+        /* A rampa do soft start comeca em 0%: desligada ha pouco tempo ainda e partida. */
+        const bool starting = oc->offMs < OVERCURRENT_NEW_START_MS && oc->onMs <= settings[i].start_ms;
+
+        /* Bloqueada fica desligada ate um rearme: nao ha o que medir. */
+        if (settings[i].mode == OVERCURRENT_OFF || oc->state == OVERCURRENT_BLOCKED)
+            continue;
+        if (oc->state != OVERCURRENT_NORMAL || starting)
+            return false;
+    }
+    return true;
+}

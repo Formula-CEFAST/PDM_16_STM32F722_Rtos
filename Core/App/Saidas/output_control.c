@@ -390,7 +390,7 @@ void Outputs_Update(void)
                               (PW > 0u) ? GPIO_PIN_SET : GPIO_PIN_RESET);
         }
     }
-
+    ADC_AllowSelector(OutputProtection_CanPause());
 }
 
 bool Actuator_SelfCheck_Start(uint8_t idx)

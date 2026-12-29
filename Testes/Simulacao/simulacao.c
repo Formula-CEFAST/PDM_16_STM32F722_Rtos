@@ -10,6 +10,7 @@
 #include "Saidas/output_logic.h"
 #include "Saidas/output_protection.h"
 #include "Uart/output_test.h"
+#include "stm32f7xx_ll_adc.h"
 
 #include <math.h>
 #include <setjmp.h>
@@ -33,6 +34,7 @@ uint32_t fakeTick;
 TIM_HandleTypeDef htim3 = { &fakeTim3 }, htim12 = { &fakeTim12 };
 ADC_HandleTypeDef hadc1 = { &fakeAdc1 }, hadc2 = { &fakeAdc2 };
 extern uint16_t adcSwBuffer[ADC2_CHANNEL_COUNT];
+extern uint16_t adcBuffer[ADC1_CHANNEL_COUNT];
 void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc);
 
 void Error_Handler(void) { abort(); }
@@ -146,6 +148,40 @@ static uint16_t Convert(Load *l)
     return (uint16_t)(counts < 0.0 ? 0.0 : counts > 4095.0 ? 4095.0 : counts);
 }
 
+/* ================= Seletor (SEL0 = PC10, SEL1 = PA15) ================= */
+
+static uint16_t sw56[2][4];                            /* SW5 e SW6: contagens de cada canal */
+static uint16_t elsewhere = 4095u;                     /* SW1..SW4 com o seletor fora da posicao 0 */
+static int selector, visits, badVisits;
+static double sinceMove = 1.0, awaySeconds;
+
+static int SelectorPins(void)
+{
+    return ((fakePorts[2].ODR & SEL0_Pin) ? 1 : 0) + ((fakePorts[0].ODR & SEL1_Pin) ? 2 : 0);
+}
+
+/* Olha os pinos a cada passo. Uma visita com alguma saida contando, em aviso ou cortada e um erro. */
+static void WatchSelector(void)
+{
+    const int position = SelectorPins();
+    awaySeconds += (position != 0) ? DT : 0.0;
+    sinceMove += DT;
+    if (position == selector)
+        return;
+    if (selector == 0)
+    {
+        ++visits;
+        for (int o = 0; o < OUTPUTS; ++o)
+            if (outputProtection[o].state != OVERCURRENT_NORMAL && outputProtection[o].state != OVERCURRENT_BLOCKED)
+                ++badVisits;
+    }
+    selector = position;
+    sinceMove = 0.0;
+}
+
+/* Logo depois da troca a leitura nao vale nada. O chip leva uns 30 us; aqui sao 1000, de proposito. */
+static bool SelectorSettled(void) { return sinceMove > 1e-3; }
+
 /* ================= Tempo ================= */
 
 static void OnePeriod(void)
@@ -187,6 +223,10 @@ static void OnePeriod(void)
                     for (int o = 0; o < OUTPUTS; ++o)
                         if (senseOf[o] == sw)
                             converted[sw] = Convert(&load[o]);
+            if (SelectorPins() != 0 || !SelectorSettled())
+                for (int sw = 0; sw < OUTPUTS; ++sw)
+                    if (inScan == 20 * sw + 10)
+                        converted[sw] = elsewhere;
             if (inScan == 90)
             {
                 memcpy(adcSwBuffer, converted, sizeof(converted));
@@ -195,6 +235,15 @@ static void OnePeriod(void)
                     adcTask(NULL);
             }
         }
+        WatchSelector();
+        if (adcRunning && us == (int)ADC_SAMPLE_DELAY_US)   /* ADC1: uma vez por periodo */
+        {
+            for (int sw = 0; sw < 2; ++sw)
+                adcBuffer[sw] = SelectorSettled() ? sw56[sw][selector] : elsewhere;
+            adcBuffer[7] = *VREFINT_CAL_ADDR;
+        }
+        if (adcRunning && us == (int)ADC_SAMPLE_DELAY_US + 180)
+            HAL_ADC_ConvCpltCallback(&hadc1);
         if (us == taskAt)
             OutputTask(NULL);
     }
@@ -591,6 +640,127 @@ static void WarnAndDeadAdc(void)
     CHECK(!outputProtection[OUT_PC7].noReading);
 }
 
+/* SW5 e SW6 lidas por canal, sem mexer em SW1..SW4, com qualquer valor absurdo durante as visitas. */
+static void SelectorReads(void)
+{
+    static const uint16_t absurd[] = { 4095u, 0u, 2500u };
+    for (size_t n = 0; n < sizeof(absurd) / sizeof(absurd[0]); ++n)
+    {
+        for (int duty = 0; duty <= 100; duty += 50)
+        {
+            Begin(PROTECTION_PROTECT);
+            for (int o = 0; o < OUTPUTS; ++o)
+            {
+                load[o].constantAmps = pdmConfig.outputs[o].max_current * 0.85;
+                load[o].noiseCounts = 0.0;
+            }
+            elsewhere = absurd[n];
+            for (int round = 1; round <= 2; ++round)   /* na segunda, todas as correntes mudam */
+            {
+                for (int p = 0; p < 4; ++p)
+                {
+                    sw56[0][p] = (uint16_t)(1000 * round + 100 * p);
+                    sw56[1][p] = (uint16_t)(1500 * round + 100 * p + 7);
+                }
+                if (round == 1)
+                    Start();
+                for (int o = 0; o < OUTPUTS; ++o)
+                    SendDuty(o, (uint8_t)duty);
+                Run(2.0);
+                visits = 0;
+                awaySeconds = 0.0;
+                const float before[2] = { adcData.smartswitch1_current[0], adcData.smartswitch4_current[0] };
+                for (int k = 0; k < 400; ++k)
+                {
+                    uint8_t shorts;
+                    uint16_t rejected, overruns;
+                    Run(0.01);
+                    ADC_GetDiagnostics(&shorts, &rejected, &overruns);
+                    CHECK(shorts == 0u && rejected == 0u && overruns == 0u);
+                    CHECK(fabsf(adcData.smartswitch1_current[0] - before[0]) < 2.0f &&
+                          fabsf(adcData.smartswitch4_current[0] - before[1]) < 2.0f);
+                    for (int o = 0; o < OUTPUTS; ++o)
+                        CHECK(outputProtection[o].trips == 0u && !outputProtection[o].noReading &&
+                              outputProtection[o].longestMs == 0u &&
+                              outputProtection[o].peak <= load[o].constantAmps / load[o].ampsPerCount + 2.0);
+                    CHECK(adcData.smartswitch5[0] == sw56[0][0] && adcData.smartswitch6[0] == sw56[1][0]);
+                }
+                for (int p = 0; p < 4; ++p)
+                    CHECK(adcData.smartswitch5[p] == sw56[0][p] && adcData.smartswitch6[p] == sw56[1][p]);
+                CHECK(visits >= 11 && visits <= 13);
+            }
+        }
+    }
+    printf("Seletor: %d visitas em 4 s, fora da posicao 0 por %.1f%% do tempo\n", visits, awaySeconds / 4.0 * 100.0);
+    elsewhere = 4095u;
+}
+
+/* Curto em cada instante do ciclo de visitas: quanto a leitura parada atrasa o corte. */
+static void SelectorLatency(void)
+{
+    double worst[2] = {0}, best = 1.0;                 /* [1] = comecou com o seletor fora da 0 */
+    int cases[2] = {0};
+    for (int value = 0; value <= 4095; value += 4095)
+    {
+        for (int at = 0; at < 340; at += 2)
+        {
+            Begin(PROTECTION_PROTECT);
+            elsewhere = (uint16_t)value;               /* 0: durante a visita o curto parece nao existir */
+            Start();
+            SendDuty(OUT_PC7, 100u);
+            Run(1.0);
+            const double when = 1.0 + at * 0.001;
+            load[OUT_PC7].shortFrom = when;
+            int away = 0;
+            while (!OutputProtection_IsCut(OUT_PC7) && now < 3.0)
+            {
+                Run(0.01);
+                if (now >= when && now < when + 0.010)
+                    away = SelectorPins() != 0;
+            }
+            Run(0.02);
+            CHECK(outputProtection[OUT_PC7].trips == 1u);
+            const double delay = lastOnTime[OUT_PC7] - when;
+            worst[away] = fmax(worst[away], delay);
+            best = fmin(best, delay);
+            ++cases[away];
+        }
+    }
+    printf("Curto em %d instantes: corta entre %.0f e %.0f ms; se comeca durante a visita (%d), em ate %.0f ms\n",
+           cases[0] + cases[1], best * 1e3, fmax(worst[0], worst[1]) * 1e3, cases[1], worst[1] * 1e3);
+    CHECK(cases[1] > 0 && best >= 0.090 && worst[0] <= 0.160 && worst[1] <= 0.160);
+    elsewhere = 4095u;
+}
+
+/* O seletor nao sai da posicao 0 na partida, contando, em aviso ou esperando para tentar de novo. */
+static void SelectorWaits(void)
+{
+    Begin(PROTECTION_PROTECT);
+    load[OUT_PC8].useMotor = true;
+    load[OUT_PC8].stallAt = 5.0;
+    Start();
+    Run(0.4);
+    SendLogic(OUT_PC8, true);
+    Run(0.05);
+    visits = 0;
+    Run(1.40);
+    printf("Ventoinha com soft start: %d visitas na partida", visits);
+    CHECK(visits == 0);
+    Run(2.0);
+    printf(", %d nos 2 s seguintes", visits);
+    CHECK(visits >= 5);
+    Run(1.18);                                         /* a trava, aos 5 s, ja apareceu na leitura */
+    visits = 0;
+    while (outputProtection[OUT_PC8].state != OVERCURRENT_BLOCKED && now < 40.0)
+        Run(0.01);
+    printf(", %d entre travar e bloquear", visits);
+    CHECK(visits == 0 && outputProtection[OUT_PC8].trips == 4u);
+    visits = 0;
+    Run(2.0);
+    printf(", %d nos 2 s depois de bloquear\n", visits);
+    CHECK(visits >= 5);
+}
+
 int main(void)
 {
     defaults = pdmConfig;
@@ -603,6 +773,10 @@ int main(void)
     Noise();
     Latency();
     Sweep();
+    SelectorReads();
+    SelectorLatency();
+    SelectorWaits();
+    CHECK(badVisits == 0);
     printf(failures ? "simulacao: %d FALHAS\n" : "simulacao das correntes: ok\n", failures);
     return failures != 0;
 }

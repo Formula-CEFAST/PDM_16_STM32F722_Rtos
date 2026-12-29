@@ -10,16 +10,18 @@
 #define PDM_CAN_STATUS_ID    102u      /* decimal */
 #define PDM_CAN_CURRENTS_ID  103u
 #define PDM_CAN_BOARD_ID     105u
-#define PDM_CAN_ALWAYS_ON_ID 109u      /* ainda nao enviada: falta ler as AlwaysOn e calibrar */
+#define PDM_CAN_ALWAYS_ON_ID 109u
 #define PDM_CAN_PERIOD_MS    100u      /* 102 e 103 */
-#define PDM_CAN_SLOW_LAPS    10u       /* a 105 sai uma vez a cada 10 voltas: 1 s */
+#define PDM_CAN_SLOW_LAPS    10u       /* 105 e 109: uma vez a cada 10 voltas, 1 s */
 
 /* As correntes so saem depois da calibracao: antes dela a PDM nao sabe converter para amperes.
    Calibrou os sensores? Troque 0 por 1. O firmware de teste com loopback sempre envia. */
 #ifdef PDM_CAN_LOOPBACK
-#define PDM_CAN_SEND_CURRENTS 1
+#define PDM_CAN_SEND_CURRENTS  1
+#define PDM_CAN_SEND_ALWAYS_ON 1
 #else
-#define PDM_CAN_SEND_CURRENTS 0
+#define PDM_CAN_SEND_CURRENTS  0
+#define PDM_CAN_SEND_ALWAYS_ON 0
 #endif
 
 #define PDM_MESSAGE_OUTPUTS  4u        /* PC7, PC6, PB14, PC8 */

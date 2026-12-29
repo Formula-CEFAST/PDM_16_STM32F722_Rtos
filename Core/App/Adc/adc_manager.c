@@ -39,7 +39,6 @@ extern ADC_HandleTypeDef hadc1;
 #endif
 
 uint16_t adcBuffer[ADC_CHANNEL_COUNT];   /* DMA do ADC1 */
-uint8_t muxState = 0;
 
 /* Contadores do ADC1 para o CubeMonitor */
 typedef struct
@@ -58,6 +57,26 @@ static uint16_t adcOut[ADC_CHANNEL_COUNT];   /* mediana de cada canal */
 static uint16_t adcVrefRef = 0;      /* referencia do VREFINT */
 static uint16_t adcVrefCand = 0;     /* candidato a nova referencia */
 static uint8_t  adcVrefBadRun = 0;   /* scans seguidos fora da referencia */
+
+/* ================= SELETOR (SEL0 e SEL1) =================
+   SW5 e SW6 tem 4 canais e uma leitura so. O seletor escolhe o canal, e e o mesmo das SW1..SW4, que
+   sao a protecao. Fica na posicao 0 e visita a 1, a 2 e a 3, uma por vez: um periodo para trocar, um
+   para ler e um para voltar. SW1..SW4 nao valem nesses 3 periodos. */
+#define SELECTOR_WAIT_PERIODS  30u    /* entre visitas: cada posicao e lida cerca de 1 vez por segundo */
+#define SELECTOR_POSITIONS     3u     /* fora a 0 */
+
+typedef enum { SELECTOR_HOME = 0, SELECTOR_MOVING, SELECTOR_READING, SELECTOR_RETURNING } Selector_Step;
+
+static volatile Selector_Step selectorStep;
+static volatile uint8_t selectorPosition;      /* a da visita atual, ou da ultima */
+static volatile bool selectorAllowed;
+static uint8_t selectorWait;
+static uint16_t selectorWindow[SELECTOR_POSITIONS][2][ADC_FILTER_WINDOW];   /* [1] = SW6 */
+static uint8_t selectorVisits[SELECTOR_POSITIONS];
+
+static void Selector_Write(uint8_t position);
+static void Selector_NextPeriod(void);
+static void Selector_Store(void);
 
 static uint8_t  ADC_VrefOk(uint16_t v);
 static void     ADC_FilterWindow(void);
@@ -114,6 +133,7 @@ volatile AdcSwState_t adcSw;
    [0] = amostras com a saida ligada, [1] = com a saida desligada */
 static uint16_t adcSwCycleBuf[2][2][ADC2_CHANNEL_COUNT][ADC_SW_MAX_PER_CYCLE];
 static uint8_t  adcSwCycleN[2][2][ADC2_CHANNEL_COUNT];
+static bool     adcSwSkip[2];                /* periodo com o seletor fora da posicao 0 */
 #define SW_ON   0u
 #define SW_OFF  1u
 static volatile uint8_t adcSwFill = 0u;
@@ -143,10 +163,7 @@ static void ADC_SW_Publish(void);
    Os timers que disparam os ADCs sao ligados depois, em OutputManager_Init. */
 void ADC_Manager_Start()
 {
-    /* Mux fixo no estado 0 (corrente do canal 0 de cada chip) */
-    muxState = 0;
-    HAL_GPIO_WritePin(SEL0_GPIO_Port, SEL0_Pin, GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(SEL1_GPIO_Port, SEL1_Pin, GPIO_PIN_RESET);
+    Selector_Write(0u);
 
     HAL_ADC_Start_DMA(&hadc1, (uint32_t*)adcBuffer, ADC_CHANNEL_COUNT);
 
@@ -166,34 +183,66 @@ void ADC_Manager_Start()
     HAL_ADC_Start_DMA(&hadc2, (uint32_t*)adcSwBuffer, ADC2_CHANNEL_COUNT);
 }
 
-void SetNextMuxState(void)
+static void Selector_Write(uint8_t position)
 {
-    muxState=0;
-    //muxState = (muxState + 1) % 4;
+    HAL_GPIO_WritePin(SEL0_GPIO_Port, SEL0_Pin, (position & 1u) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(SEL1_GPIO_Port, SEL1_Pin, (position & 2u) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
 
-    switch(muxState)
+void ADC_AllowSelector(bool allowed)
+{
+    selectorAllowed = allowed;
+}
+
+/* Chamada pela interrupcao no comeco de cada periodo, antes de o ADC1 ler. */
+static void Selector_NextPeriod(void)
+{
+    switch (selectorStep)
     {
-        case 0:
-            HAL_GPIO_WritePin(SEL0_GPIO_Port, SEL0_Pin, GPIO_PIN_RESET);
-            HAL_GPIO_WritePin(SEL1_GPIO_Port, SEL1_Pin, GPIO_PIN_RESET);
+        case SELECTOR_HOME:
+            if (selectorWait < SELECTOR_WAIT_PERIODS)
+                selectorWait++;
+            else if (selectorAllowed)
+            {
+                selectorWait = 1u;
+                selectorPosition = (uint8_t)(selectorPosition % SELECTOR_POSITIONS + 1u);
+                Selector_Write(selectorPosition);
+                selectorStep = SELECTOR_MOVING;
+            }
             break;
-
-        case 1:
-            HAL_GPIO_WritePin(SEL0_GPIO_Port, SEL0_Pin, GPIO_PIN_SET);
-            HAL_GPIO_WritePin(SEL1_GPIO_Port, SEL1_Pin, GPIO_PIN_RESET);
+        case SELECTOR_MOVING:
+            selectorStep = SELECTOR_READING;
             break;
-
-        case 2:
-            HAL_GPIO_WritePin(SEL0_GPIO_Port, SEL0_Pin, GPIO_PIN_RESET);
-            HAL_GPIO_WritePin(SEL1_GPIO_Port, SEL1_Pin, GPIO_PIN_SET);
+        case SELECTOR_READING:
+            Selector_Write(0u);
+            selectorStep = SELECTOR_RETURNING;
             break;
+        default:
+            selectorStep = SELECTOR_HOME;
+            break;
+    }
+}
 
-    	case 3:
+/* Guarda a leitura da visita: mediana das ultimas 3. */
+static void Selector_Store(void)
+{
+    const uint8_t p = (uint8_t)(selectorPosition - 1u);
+    const uint8_t slot = (uint8_t)(selectorVisits[p] % ADC_FILTER_WINDOW);
+    float *const out[2] = { &adcData.smartswitch5[selectorPosition], &adcData.smartswitch6[selectorPosition] };
 
-    		HAL_GPIO_WritePin(SEL0_GPIO_Port, SEL0_Pin, GPIO_PIN_SET);
-    		HAL_GPIO_WritePin(SEL1_GPIO_Port, SEL1_Pin, GPIO_PIN_SET);
-    	break;
+    selectorWindow[p][0][slot] = adcBuffer[ADC_IDX_SW5];
+    selectorWindow[p][1][slot] = adcBuffer[ADC_IDX_SW6];
+    /* Conta 1, 2, 3 e depois gira entre 3, 4 e 5: o resto da divisao da a posicao. */
+    selectorVisits[p] = (selectorVisits[p] < 5u) ? (uint8_t)(selectorVisits[p] + 1u) : 3u;
+    const uint8_t n = (selectorVisits[p] < ADC_FILTER_WINDOW) ? selectorVisits[p] : ADC_FILTER_WINDOW;
 
+    for (uint8_t sw = 0; sw < 2u; sw++)
+    {
+        uint16_t sorted[ADC_FILTER_WINDOW];
+        for (uint8_t i = 0; i < n; i++)
+            sorted[i] = selectorWindow[p][sw][i];
+        ADC_SortU16(sorted, n);
+        *out[sw] = ADC_MedianOfSorted(sorted, n);
     }
 }
 
@@ -220,6 +269,14 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
         return;   /* scan perturbado: adcData fica como esta */
     }
 
+    if (selectorStep == SELECTOR_READING)
+        Selector_Store();
+    if (selectorStep != SELECTOR_HOME)
+    {
+        adcBuffer[ADC_IDX_SW5] = adcOut[ADC_IDX_SW5];     /* outro canal: repete o ultimo valor do 0 */
+        adcBuffer[ADC_IDX_SW6] = adcOut[ADC_IDX_SW6];
+    }
+
     for (uint8_t ch = 0; ch < ADC_CHANNEL_COUNT; ch++)
         adcWindow[ch][adcWindowPos] = adcBuffer[ch];
     if (++adcWindowPos >= ADC_FILTER_WINDOW)
@@ -228,7 +285,7 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
         adcWindowCount++;
 
     ADC_FilterWindow();
-    ADC_ProcessData(muxState);
+    ADC_ProcessData();
 }
 
 /* Diz se o VREFINT deste scan e confiavel (perto da referencia).
@@ -293,7 +350,7 @@ float ADC_RawToVoltage(uint16_t raw)
 }
 
 /* Passa os valores filtrados do ADC1 para o adcData (VDDA, temperatura, spares, SW5/SW6, sensores). */
-void ADC_ProcessData(uint8_t muxState)
+void ADC_ProcessData(void)
 {
     uint16_t vrefRaw = adcOut[ADC_IDX_VREFINT];
     if (vrefRaw != 0u)
@@ -308,13 +365,11 @@ void ADC_ProcessData(uint8_t muxState)
     adcData.analogSpare3 = ADC_RawToVoltage(adcOut[ADC_IDX_SPARE3]);
     adcData.analogSpare4 = ADC_RawToVoltage(adcOut[ADC_IDX_SPARE4]);
 
-    if (muxState > 3u)
-        return;
+    /* Os canais 1 a 3 vem de Selector_Store. */
+    adcData.smartswitch5[0] = adcOut[ADC_IDX_SW5];
+    adcData.smartswitch6[0] = adcOut[ADC_IDX_SW6];
 
-    adcData.smartswitch5[muxState] = adcOut[ADC_IDX_SW5];
-    adcData.smartswitch6[muxState] = adcOut[ADC_IDX_SW6];
-
-    /* B17 tem SEL0/SEL1 no GND: e sempre a corrente do canal 0 */
+    /* B17 tem SEL0/SEL1 no GND e os 4 canais em paralelo: mede so a parte do canal 0 */
     adcData.sensorCurrent = adcOut[ADC_IDX_SENSORS];
 }
 
@@ -371,6 +426,9 @@ static void ADC_SW_EndCycleIsr(void)
         adcSwPending = 1u;
         (void)osThreadFlagsSet(adcSwTaskHandle, ADC_SW_FLAG_CYCLE);
     }
+
+    Selector_NextPeriod();
+    adcSwSkip[adcSwFill] = selectorStep != SELECTOR_HOME;
 
     for (uint8_t ch = 0; ch < ADC2_CHANNEL_COUNT; ch++)
     {
@@ -429,6 +487,15 @@ static void ADC_SW_CloseCycle(uint8_t buf)
 {
     adcSw.cycles++;
 
+    /* As leituras sao de outro canal, da temperatura ou do VCC. Sem amostras, a protecao espera; o
+       filtro e o aviso de curto ficam como estavam. */
+    if (adcSwSkip[buf])
+    {
+        for (uint8_t ch = 0; ch < ADC2_CHANNEL_COUNT; ch++)
+            adcSw.validPerCycle[ch] = adcSw.offValidPerCycle[ch] = 0u;
+        return;
+    }
+
     for (uint8_t ch = 0; ch < ADC2_CHANNEL_COUNT; ch++)
     {
         adcSw.lastCycle[ch]        = ADC_SW_PeriodValue(buf, SW_ON, ch);
@@ -451,41 +518,14 @@ static void ADC_SW_CloseCycle(uint8_t buf)
 
     ADC_SW_Publish();
 }
-/* Copia o SW1..SW4 filtrado para o campo do adcData que corresponde ao estado do mux. */
+
+/* So a corrente do canal 0 e medida: a tensao, a temperatura e o canal 1 ficam em zero. */
 static void ADC_SW_Publish(void)
 {
-    const uint16_t sw1 = adcSw.filtered[0];
-    const uint16_t sw2 = adcSw.filtered[1];
-    const uint16_t sw3 = adcSw.filtered[2];
-    const uint16_t sw4 = adcSw.filtered[3];
-
-    switch (muxState)
-    {
-        case 0:
-        case 1:
-            adcData.smartswitch1_current[muxState] = sw1;
-            adcData.smartswitch2_current[muxState] = sw2;
-            adcData.smartswitch3_current[muxState] = sw3;
-            adcData.smartswitch4_current[muxState] = sw4;
-            break;
-
-        case 2:
-            adcData.smartswitch1_voltage = sw1;
-            adcData.smartswitch2_voltage = sw2;
-            adcData.smartswitch3_voltage = sw3;
-            adcData.smartswitch4_voltage = sw4;
-            break;
-
-        case 3:
-            adcData.smartswitch1_temp = sw1;
-            adcData.smartswitch2_temp = sw2;
-            adcData.smartswitch3_temp = sw3;
-            adcData.smartswitch4_temp = sw4;
-            break;
-
-        default:
-            break;
-    }
+    adcData.smartswitch1_current[0] = adcSw.filtered[0];
+    adcData.smartswitch2_current[0] = adcSw.filtered[1];
+    adcData.smartswitch3_current[0] = adcSw.filtered[2];
+    adcData.smartswitch4_current[0] = adcSw.filtered[3];
 }
 
 

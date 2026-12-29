@@ -1,5 +1,5 @@
 #pragma once
-/* O ADC1 nao e simulado: estas macros so precisam compilar. */
+/* Do ADC1 so a SW5 e a SW6 sao simuladas: estas macros so precisam compilar. */
 static const uint16_t fakeVrefintCal = 1500u;
 #define VREFINT_CAL_ADDR (&fakeVrefintCal)
 #define VREFINT_CAL_VREF 3300u

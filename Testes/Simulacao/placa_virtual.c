@@ -64,6 +64,8 @@ uint32_t ADC_GetSwPeriod(uint16_t value[4], uint8_t samples[4])
     return fakeTick / 10u;
 }
 
+void ADC_AllowSelector(bool allowed) { (void)allowed; }
+
 void ADC_GetDiagnostics(uint8_t *shortToVbat, uint16_t *adc1Rejected, uint16_t *adc2Overruns)
 {
     *shortToVbat = 0u;
@@ -151,6 +153,11 @@ void Placa_Start(void)
     OutputManager_Init();
     adcData.temperature = -12.5f;                  /* negativa, para testar o sinal */
     adcData.vref = 3.297f;
+    for (uint32_t i = 0u; i < 4u; ++i)             /* um valor diferente em cada canal */
+    {
+        adcData.smartswitch5[i] = 300.0f + 100.0f * (float)i;
+        adcData.smartswitch6[i] = 1000.0f + 400.0f * (float)i;
+    }
     CAN_Manager_Init();
 }
 
