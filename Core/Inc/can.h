@@ -41,6 +41,9 @@ extern CAN_HandleTypeDef hcan1;
 void MX_CAN1_Init(void);
 
 /* USER CODE BEGIN Prototypes */
+#ifdef PDM_CAN_LOOPBACK
+void CAN_UseTestRx(void);
+#endif
 
 /* USER CODE END Prototypes */
 

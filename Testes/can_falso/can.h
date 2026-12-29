@@ -36,6 +36,7 @@ typedef enum { HAL_OK = 0, HAL_ERROR } HAL_StatusTypeDef;
 
 extern CAN_HandleTypeDef hcan1;
 HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *hcan, const CAN_FilterTypeDef *filter);
+void CAN_UseTestRx(void);
 HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *hcan);
 HAL_StatusTypeDef HAL_CAN_Init(CAN_HandleTypeDef *hcan);
 HAL_StatusTypeDef HAL_CAN_ActivateNotification(CAN_HandleTypeDef *hcan, uint32_t interrupts);

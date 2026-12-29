@@ -80,6 +80,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan);
 
 HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *hcan, const CAN_FilterTypeDef *filter)
 { (void)hcan; (void)filter; return HAL_OK; }
+void CAN_UseTestRx(void) { }
 HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *hcan) { (void)hcan; return HAL_OK; }
 HAL_StatusTypeDef HAL_CAN_Init(CAN_HandleTypeDef *hcan) { (void)hcan; return HAL_OK; }
 HAL_StatusTypeDef HAL_CAN_ActivateNotification(CAN_HandleTypeDef *hcan, uint32_t interrupts)

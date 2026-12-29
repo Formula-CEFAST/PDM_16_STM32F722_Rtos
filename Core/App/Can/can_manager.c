@@ -39,6 +39,9 @@ void CAN_Manager_Init(void)
 	          /* Filter configuration Error */
 	          Error_Handler();
 	        }
+#ifdef PDM_CAN_LOOPBACK
+	  CAN_UseTestRx();
+#endif
 	  /* O HAL desiste apos 10 ms se o barramento nao estiver livre. Sem repetir, a PDM
 	     ficaria sem CAN ate o proximo reset. Os filtros continuam configurados. */
 	  while (HAL_CAN_Start(&hcan1) != HAL_OK)

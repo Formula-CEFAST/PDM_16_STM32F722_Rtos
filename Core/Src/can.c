@@ -124,6 +124,18 @@ void HAL_CAN_MspDeInit(CAN_HandleTypeDef* canHandle)
 }
 
 /* USER CODE BEGIN 1 */
+#ifdef PDM_CAN_LOOPBACK
+/* Ate em loopback o chip so inicia com a entrada livre (em 1). Na bancada, o transceptor sem energia
+   prende o PA11 em 0. Usa o PB8, que e PWM do ESC, como entrada. Chame depois dos timers. */
+void CAN_UseTestRx(void)
+{
+  GPIO_InitTypeDef rx = { .Pin = GPIO_PIN_11, .Mode = GPIO_MODE_INPUT };
+  HAL_GPIO_Init(GPIOA, &rx);
+  rx = (GPIO_InitTypeDef){ .Pin = PWM_5_Pin, .Mode = GPIO_MODE_AF_PP, .Pull = GPIO_PULLUP,
+                           .Alternate = GPIO_AF9_CAN1 };
+  HAL_GPIO_Init(PWM_5_GPIO_Port, &rx);
+}
+#endif
 
 /* USER CODE END 1 */
 
