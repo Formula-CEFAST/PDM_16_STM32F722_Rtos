@@ -3,7 +3,7 @@
 O que a PDM envia, como a Megasquirt lê e como o envio foi testado. O que ela recebe está em
 [ARQUITETURA.md](ARQUITETURA.md#4-do-can-até-a-saída).
 
-**Estado em 28/12/2026:** testado no PC. Falta a placa de bancada em loopback e a CAN do carro.
+**Estado em 28/12/2026:** testado no PC e na placa de bancada, em loopback. Falta a CAN do carro.
 
 | ID (decimal) | Conteúdo | Intervalo | Enviada? |
 | --- | --- | --- | --- |
@@ -151,6 +151,10 @@ python Testes/Placa/test_can.py COM4
 A placa virtual roda o código C da PDM no PC, com o relógio, o ADC e a CAN simulados. Na placa, deixe os 12 V, os
 7,2 V e os atuadores desligados: as saídas ligam. O teste troca a configuração e grava a original de volta no fim.
 
+Neste firmware a entrada da CAN é o PB8 (PWM 5, do ESC), e não o PA11. Até em loopback o chip só inicia com a entrada
+livre, e na bancada o transceptor sem energia prende o PA11 em 0 ([can.c](../Core/Src/can.c)). O firmware normal continua
+no PA11.
+
 O comando `0x1A` só existe neste firmware:
 
 | Pedido | O que faz |
@@ -163,7 +167,37 @@ O comando `0x1A` só existe neste firmware:
 
 ## Resultados
 
-28/12/2026, no PC:
+### Na placa de bancada
+
+28/12/2026, PDM e Nucleo no USB, sem 12 V, sem 7,2 V e sem atuador. **42 de 42**, em cerca de 1 min:
+
+| O que | Resultado |
+| --- | --- |
+| Intervalo da 102 e da 103, por 10 s | 101 mensagens, todas a 100 ms, nenhum salto no contador |
+| Intervalo da 105, por 10 s | 10 mensagens, todas a 1000 ms |
+| 105 comparada com a telemetria | 27,0 °C, 3,241 V, 25 s |
+| 1520, 1553 e 1572, 20 vezes cada, com a PDM enviando | Todas chegaram iguais |
+| Tarefa de saídas presa em um laço por 4 s | Byte 4 = `001`, estado 4, e volta ao normal |
+| Tarefa de servos presa | Byte 4 = `011`: ela para também as saídas |
+| Leitura de corrente presa | Byte 4 = `101`: ela para também as saídas |
+| A 102 com cada uma presa | Continuou a cada 100 ms, sem saltos |
+
+A primeira tentativa falhou: nenhuma mensagem voltava, porque a CAN não iniciava com o PA11 em 0. Com o PB8 como
+entrada, passou.
+
+Depois gravei o firmware normal 1.1.0 (`081102f`):
+
+| O que | Resultado |
+| --- | --- |
+| Versão pelo comando `0x18` | 10 de 10 respostas |
+| Telemetria por 15 s | 151 pacotes, 0 perdidos, 0 com erro |
+| Comando `0x19`, com a CAN sem iniciar | 50 de 50 respostas, nenhuma tarefa parada, 102 "ainda não saiu" |
+| Bootloader e configuração | Iguais aos de antes, byte a byte |
+
+Na bancada a CAN do firmware normal não inicia, então ele nem chega a tentar enviar. O envio sem ninguém confirmar só
+foi testado no PC.
+
+### No PC
 
 - **Codificadores:** as 80 mil combinações de estado, tarefa e curto dão os bytes certos.
 - **105 e 109:** temperatura de -40 a 125 °C, valores absurdos e sem leitura. Nenhum dá a volta.
@@ -173,59 +207,57 @@ O comando `0x1A` só existe neste firmware:
 - **Placa virtual, com o mesmo script da placa:** 42 de 42.
 - **O script acusa erros:** com os bytes trocados, saídas fora de ordem, intervalo de 130 ms ou ID em hexadecimal, ele falha.
 
-Resultado do script na placa virtual:
+### Saída completa do script, na placa
 
 | Teste | Esperado | Medido | Resultado |
 | --- | --- | --- | --- |
-| Modo da CAN | loopback sem tocar nos fios, uma tentativa por envio, volta sozinha do bus-off | MCR 0x00000050, BTR 0xC0000000 | ok |
-| Mensagem 102 | ID padrão de 11 bits, 8 bytes | 8 bytes: 0b 00 00 00 00 00 01 01 | ok |
+| Modo da CAN | loopback sem tocar nos fios, uma tentativa por envio, volta sozinha do bus-off | MCR 0x00010050, BTR 0xC0050003 | ok |
+| Mensagem 102 | ID padrão de 11 bits, 8 bytes | 8 bytes: f1 00 00 00 00 00 01 01 | ok |
 | Mensagem 103 | ID padrão de 11 bits, 8 bytes | 8 bytes: 00 00 00 00 00 00 00 00 | ok |
-| Mensagem 105 | ID padrão de 11 bits, 8 bytes | 8 bytes: ff 83 0c e1 00 01 00 00 | ok |
-| 102 com tudo desligado | tudo em zero, e a versão nos bytes 6 e 7 | estado normal, bytes 0b 00 00 00 00 00 01 01, versão 1.1 | ok |
+| Mensagem 105 | ID padrão de 11 bits, 8 bytes | 8 bytes: 01 22 0c b8 00 18 00 00 | ok |
+| 102 com tudo desligado | tudo em zero, e a versão nos bytes 6 e 7 | estado normal, bytes f1 00 00 00 00 00 01 01, versão 1.1 | ok |
 | 103 sem calibração | zero | 00 00 00 00 00 00 00 00 | ok |
-| 105 igual à telemetria | -12.5 °C, 3.297 V, 2 s | pela conta da MS3: -12.5 °C, 3.297 V, 2 s; bytes ff 83 0c e1 00 02 00 00 | ok |
+| 105 igual à telemetria | 28.0 °C, 3.245 V, 25 s | pela conta da MS3: 27.0 °C, 3.241 V, 25 s; bytes 01 0e 0c a9 00 19 00 00 | ok |
 | Intervalo da 105, 10 s | 1 s, de 995 a 1005 ms | 10 mensagens, 1000 a 1000 ms | ok |
-| Intervalo da 102, 10 s | 100 ms, de 95 a 105, contador sempre somando 1 | 100 mensagens, 100 a 100 ms, 0 saltos | ok |
-| Intervalo da 103, 10 s | 100 ms, de 95 a 105, contador sempre somando 1 | 100 mensagens, 100 a 100 ms, 0 saltos | ok |
+| Intervalo da 102, 10 s | 100 ms, de 95 a 105, contador sempre somando 1 | 101 mensagens, 100 a 100 ms, 0 saltos | ok |
+| Intervalo da 103, 10 s | 100 ms, de 95 a 105, contador sempre somando 1 | 101 mensagens, 100 a 100 ms, 0 saltos | ok |
 | 20 vezes 1520, 1553 e 1572, com a PDM enviando | todas chegam iguais, e a 102 não falha | {1520: 20, 1553: 20, 1572: 20}, 0 saltos na 102 | ok |
 | Duty 30 na 1553 | a lógica da PDM usa o valor | 30% | ok |
-| 1572 liga a PC7 | bit 0 do byte 2 da 102 | estado normal, bytes 8d 00 01 00 00 00 01 01 | ok |
-| 1574 liga o relé PC12 | bit 6 do byte 2 | estado normal, bytes 8e 00 40 00 00 00 01 01 | ok |
-| As duas desligadas | byte 2 em zero | estado normal, bytes 8f 00 00 00 00 00 01 01 | ok |
-| Curto com o +12 V na SW1 | byte 5 = 0x01, estado aviso | estado aviso, bytes 90 01 00 00 00 01 01 01 | ok |
-| Curto com o +12 V na SW2 | byte 5 = 0x02, estado aviso | estado aviso, bytes 91 01 00 00 00 02 01 01 | ok |
-| Curto com o +12 V na SW3 | byte 5 = 0x04, estado aviso | estado aviso, bytes 92 01 00 00 00 04 01 01 | ok |
-| Curto com o +12 V na SW4 | byte 5 = 0x08, estado aviso | estado aviso, bytes 93 01 00 00 00 08 01 01 | ok |
-| Só a PC7 ligada | byte 2 = 0x01 | estado normal, bytes 94 00 01 00 00 00 01 01 | ok |
-| Só a PC6 ligada | byte 2 = 0x02 | estado normal, bytes 95 00 02 00 00 00 01 01 | ok |
-| Só a PB14 ligada | byte 2 = 0x14 | estado normal, bytes 96 00 14 00 00 00 01 01 | ok |
-| Só a PC8 ligada | byte 2 = 0x08 | estado normal, bytes 97 00 08 00 00 00 01 01 | ok |
+| 1572 liga a PC7 | bit 0 do byte 2 da 102 | estado normal, bytes 7c 00 01 00 00 00 01 01 | ok |
+| 1574 liga o relé PC12 | bit 6 do byte 2 | estado normal, bytes 7d 00 40 00 00 00 01 01 | ok |
+| As duas desligadas | byte 2 em zero | estado normal, bytes 7e 00 00 00 00 00 01 01 | ok |
+| Curto com o +12 V na SW1 | byte 5 = 0x01, estado aviso | estado aviso, bytes 7f 01 00 00 00 01 01 01 | ok |
+| Curto com o +12 V na SW2 | byte 5 = 0x02, estado aviso | estado aviso, bytes 80 01 00 00 00 02 01 01 | ok |
+| Curto com o +12 V na SW3 | byte 5 = 0x04, estado aviso | estado aviso, bytes 81 01 00 00 00 04 01 01 | ok |
+| Curto com o +12 V na SW4 | byte 5 = 0x08, estado aviso | estado aviso, bytes 82 01 00 00 00 08 01 01 | ok |
+| Só a PC7 ligada | byte 2 = 0x01 | estado normal, bytes 87 00 01 00 00 00 01 01 | ok |
+| Só a PC6 ligada | byte 2 = 0x02 | estado normal, bytes 88 00 02 00 00 00 01 01 | ok |
+| Só a PB14 ligada | byte 2 = 0x14 | estado normal, bytes 89 00 14 00 00 00 01 01 | ok |
+| Só a PC8 ligada | byte 2 = 0x08 | estado normal, bytes 8a 00 08 00 00 00 01 01 | ok |
 | 103 com uma corrente em cada saída | PC7 10.0 A, PC6 15.0 A, PB14 19.0 A, PC8 5.1 A | pela conta da MS3: PC7 10.0 A, PC6 15.0 A, PB14 19.0 A, PC8 5.1 A; bytes 00 64 00 96 00 be 00 33 | ok |
-| Corte só na PC7 | estado cortada, byte 3 = 0x10, ela sai do byte 2 | estado cortada, bytes c3 02 1e 10 00 00 01 01 | ok |
-| Corte só na PC6 | estado cortada, byte 3 = 0x20, ela sai do byte 2 | estado cortada, bytes d7 02 1d 20 00 00 01 01 | ok |
-| Corte só na PB14 | estado cortada, byte 3 = 0x40, ela sai do byte 2 | estado cortada, bytes eb 02 0b 40 00 00 01 01 | ok |
-| Corte só na PC8 | estado cortada, byte 3 = 0x80, ela sai do byte 2 | estado cortada, bytes ff 02 17 80 00 00 01 01 | ok |
-| Corrente alta sem parar | estado bloqueada em PC7, PB14 e PC8 | estado bloqueada, bytes 2e 03 00 f0 00 00 01 01 | ok |
-| Depois de rearmar | volta ao normal | estado normal, bytes 41 00 00 00 00 00 01 01 | ok |
-| Aviso só na PC7 | estado aviso, byte 3 = 0x01, todas ligadas | estado aviso, bytes 6c 01 1f 01 00 00 01 01 | ok |
-| Aviso só na PC6 | estado aviso, byte 3 = 0x02, todas ligadas | estado aviso, bytes 80 01 1f 02 00 00 01 01 | ok |
-| Aviso só na PB14 | estado aviso, byte 3 = 0x04, todas ligadas | estado aviso, bytes 95 01 1f 04 00 00 01 01 | ok |
-| Aviso só na PC8 | estado aviso, byte 3 = 0x08, todas ligadas | estado aviso, bytes aa 01 1f 08 00 00 01 01 | ok |
+| Corte só na PC7 | estado cortada, byte 3 = 0x10, ela sai do byte 2 | estado cortada, bytes b7 02 1e 10 00 00 01 01 | ok |
+| Corte só na PC6 | estado cortada, byte 3 = 0x20, ela sai do byte 2 | estado cortada, bytes cc 02 1d 20 00 00 01 01 | ok |
+| Corte só na PB14 | estado cortada, byte 3 = 0x40, ela sai do byte 2 | estado cortada, bytes e1 02 0b 40 00 00 01 01 | ok |
+| Corte só na PC8 | estado cortada, byte 3 = 0x80, ela sai do byte 2 | estado cortada, bytes f6 02 17 80 00 00 01 01 | ok |
+| Corrente alta sem parar | estado bloqueada em PC7, PB14 e PC8 | estado bloqueada, bytes 26 03 00 f0 00 00 01 01 | ok |
+| Depois de rearmar | volta ao normal | estado normal, bytes 3a 00 00 00 00 00 01 01 | ok |
+| Aviso só na PC7 | estado aviso, byte 3 = 0x01, todas ligadas | estado aviso, bytes 69 01 1f 01 00 00 01 01 | ok |
+| Aviso só na PC6 | estado aviso, byte 3 = 0x02, todas ligadas | estado aviso, bytes 7e 01 1f 02 00 00 01 01 | ok |
+| Aviso só na PB14 | estado aviso, byte 3 = 0x04, todas ligadas | estado aviso, bytes 93 01 1f 04 00 00 01 01 | ok |
+| Aviso só na PC8 | estado aviso, byte 3 = 0x08, todas ligadas | estado aviso, bytes a8 01 1f 08 00 00 01 01 | ok |
 | Vigia depois de gravar a configuração | nenhum alarme falso desde que a PDM ligou | paradas 0, já pararam 0, envio 1 | ok |
-| Tarefa presa: saídas | estado tarefa parada, byte 4 = 001, e o comando 0x19 igual | estado tarefa parada, bytes de 04 00 00 01 00 01 01, 0x19 diz 001 | ok |
-| A tarefa saídas volta | estado normal, e a 102 não parou de sair | estado normal, bytes fc 00 00 00 00 00 01 01, intervalo de 100 a 100 ms, 0 saltos | ok |
-| Tarefa presa: servos | estado tarefa parada, byte 4 = 011, e o comando 0x19 igual | estado tarefa parada, bytes 07 04 00 00 03 00 01 01, 0x19 diz 011 | ok |
-| A tarefa servos volta | estado normal, e a 102 não parou de sair | estado normal, bytes 25 00 00 00 00 00 01 01, intervalo de 100 a 100 ms, 0 saltos | ok |
-| Tarefa presa: leitura de corrente | estado tarefa parada, byte 4 = 101, e o comando 0x19 igual | estado tarefa parada, bytes 30 04 00 00 05 00 01 01, 0x19 diz 101 | ok |
-| A tarefa leitura de corrente volta | estado normal, e a 102 não parou de sair | estado normal, bytes 4e 00 00 00 00 00 01 01, intervalo de 100 a 100 ms, 0 saltos | ok |
+| Tarefa presa: saídas | estado tarefa parada, byte 4 = 001, e o comando 0x19 igual | estado tarefa parada, bytes dd 04 00 00 01 00 01 01, 0x19 diz 001 | ok |
+| A tarefa saídas volta | estado normal, e a 102 não parou de sair | estado normal, bytes fb 00 00 00 00 00 01 01, intervalo de 100 a 100 ms, 0 saltos | ok |
+| Tarefa presa: servos | estado tarefa parada, byte 4 = 011, e o comando 0x19 igual | estado tarefa parada, bytes 06 04 00 00 03 00 01 01, 0x19 diz 011 | ok |
+| A tarefa servos volta | estado normal, e a 102 não parou de sair | estado normal, bytes 24 00 00 00 00 00 01 01, intervalo de 100 a 100 ms, 0 saltos | ok |
+| Tarefa presa: leitura de corrente | estado tarefa parada, byte 4 = 101, e o comando 0x19 igual | estado tarefa parada, bytes 2f 04 00 00 05 00 01 01, 0x19 diz 101 | ok |
+| A tarefa leitura de corrente volta | estado normal, e a 102 não parou de sair | estado normal, bytes 4d 00 00 00 00 00 01 01, intervalo de 100 a 100 ms, 0 saltos | ok |
 | Configuração original de volta | igual à do começo | comparada byte a byte | ok |
 
-**O que a placa virtual não prova:** intervalo e prioridade de verdade, a tarefa presa no processador e os registradores da
-CAN. Isso é o teste na placa. O loopback também não testa os fios, o transceptor, a velocidade e a volta do bus-off.
+O loopback não testa os fios, o transceptor, a velocidade e a volta do bus-off.
 
 Ainda falta:
 
-- [ ] Rodar `test_can.py` na placa de bancada com o firmware de loopback.
 - [ ] No carro: a Megasquirt lendo a 102, e a CAN voltando depois de um curto entre os fios dela.
 - [ ] Calibrar e ligar a 103.
 - [ ] Terminar a 109. As opcionais 104, 106, 107 e 108 não foram escolhidas.
