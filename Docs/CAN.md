@@ -87,8 +87,8 @@ existem na configuração. Os sensores não têm esses campos, então o byte 5 s
 | 2 | 1 | 0 | PC12 (relé), OUT3 | PB13, OUT6 |
 | 3 | 1 | 1 | PC11, OUT0 | PA8, OUT7 |
 
-O número da posição supõe a ordem normal, canal = SEL1 SEL0. **Confirme no datasheet:** o desenho não traz o
-modelo. O provável é o VNQ9025AJ.
+O número da posição supõe a ordem normal, canal = SEL1 SEL0. Os chips B1 e B2 são
+VNQ9025AJ, confirmado pelo Diogo.
 
 Sensores (B17, lida em PC3): os 4 canais estão em paralelo e o seletor está no GND, então só o canal 0 é medido. O total é
 perto de 4 vezes a leitura, se a corrente se dividir igual. A calibração tem de ser feita com a corrente total.
@@ -137,14 +137,34 @@ a SW4 durante as visitas:
 | Ventoinha travada, 3 novas tentativas | Nenhuma visita até bloquear |
 | Ruído, partidas, travas e curtos de antes | Mesmos cortes de antes |
 
-O atraso máximo é de **30 ms**. O teste achou um erro na primeira versão: logo depois de cada nova tentativa, o seletor saía
+Na simulação, o atraso máximo é de **30 ms**. O teste achou um erro na primeira versão: logo depois de cada nova tentativa, o seletor saía
 da posição 0 por um instante. Sete erros colocados de propósito foram acusados: não descartar, descartar só o período do
 meio, ler cedo demais, SEL0 e SEL1 trocados, ignorar a proteção, misturar com o canal 0 e visitar demais.
 
+Resultados na placa de bancada, em 28/12/2026, só no USB, sem 12 V e sem carga (firmware `069a936`):
+
+| Teste | Resultado |
+| --- | --- |
+| Quatro saídas a 50% por 2 minutos | Nenhum aviso, corte ou curto; 1209 pacotes, sem falha |
+| Ritmo das trocas, em 40 s | Uma a cada 330 ms, 20 ms fora da posição 0, 30 ms descartados |
+| SEL0 e SEL1 nos pinos durante a leitura | Certos nas 250 vezes, nas posições 1, 2 e 3 |
+| SW1 a SW4 no 1º, 2º e 3º período depois de uma troca | Nas mesmas faixas dos outros períodos |
+| Mensagens CAN em loopback | 43 de 43 |
+| Curto simulado, corte em 100 ms, sem troca no meio | 125 curtos: 88 a 101 ms |
+| Curto simulado, com uma troca no meio | 14 curtos: 111 a 131 ms, e **um em 147 ms** |
+| Configuração e bootloader no fim | Iguais aos do começo |
+
+O tempo do corte foi lido pelo ST-Link, com erro de uns 3 ms. O caso de 147 ms teve uma troca só. A causa provável é a
+tarefa das saídas juntar um período bom com um descartado e perder o bom, mas isso não foi confirmado.
+
+As SW1 a SW3 da placa de bancada estão com o circuito solto e alternam entre dois níveis a cada 10 ms, com ou sem a
+troca. Por isso a mediana da telemetria muda de um teste para outro. Só a SW4 serve de referência: 8 contagens antes e
+depois.
+
 Falta:
 
-- [ ] Confirmar o modelo dos chips e a tabela do seletor.
-- [ ] Conferir na placa, com uma corrente conhecida em cada saída.
+- [ ] Conferir a tabela do seletor na placa, com 12 V e uma corrente conhecida em cada saída.
+- [ ] Descobrir por que um corte demorou 147 ms (abaixo).
 - [ ] Calibrar cada AlwaysOn, criar os campos dos sensores e ligar o envio.
 
 **PC9:** alimenta a OUT2. É uma AlwaysOn como as outras: ligada por padrão, ou com condição. Ela liga quando a
