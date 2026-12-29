@@ -73,13 +73,31 @@ Exemplo: `01 9d 0c e4 0e 8d 00 00` é 41,3 °C, 3,300 V e 3725 s.
 ## 109: AlwaysOn e sensores
 
 Um byte por valor, em 0,1 A, até 25,5 A: PA8, PA9, PA10, PB13, PC11 e sensores. Os bytes 6 e 7 são zero.
-`PdmMessages_AlwaysOn` monta os bytes, mas nada é enviado. Hoje a PDM só lê o canal 0 da SW5 e da SW6 e a corrente
-dos sensores, em contagens. Falta:
+`PdmMessages_AlwaysOn` monta os bytes, mas nada é enviado.
 
-- [ ] Saber no esquemático qual canal da SW5 e da SW6 é cada pino. O código e o `.ioc` não dizem.
-- [ ] Achar a sexta leitura: SW5 e SW6 têm 4 canais e os sensores mais 1, e a 109 tem 6 valores.
-- [ ] Alternar SEL0 para ler o canal 1. Os mesmos fios mudam também as SW1 a SW4, que são a proteção.
+**Onde cada corrente é medida**, pelo esquemático (LowCurrentDrivers). A SW5 e a SW6 têm 4 canais e uma leitura só. SEL0
+(PC10) e SEL1 (PA15) escolhem o canal:
+
+| Posição | SEL1 | SEL0 | SW5, lida em PC2 | SW6, lida em PB1 |
+| --- | --- | --- | --- | --- |
+| 0, a de hoje | 0 | 0 | OUT1, comando IN7, que não chega ao STM32 | PA10, OUT4 |
+| 1 | 0 | 1 | PC9, OUT2 | PA9, OUT5 |
+| 2 | 1 | 0 | PC12 (relé), OUT3 | PB13, OUT6 |
+| 3 | 1 | 1 | PC11, OUT0 | PA8, OUT7 |
+
+O número da posição supõe a ordem normal, canal = SEL1 SEL0. **Confirme no datasheet:** o desenho não traz o modelo.
+
+Sensores (B17, lida em PC3): os 4 canais estão em paralelo e o seletor está no GND, então só o canal 0 é medido. O total é
+perto de 4 vezes a leitura, se a corrente se dividir igual. A calibração tem de ser feita com a corrente total.
+
+Falta:
+
+- [ ] Confirmar o modelo dos chips e a tabela do seletor.
+- [ ] Alternar o seletor sem atrapalhar a proteção: SEL0 e SEL1 são também os das SW1 a SW4.
 - [ ] Calibrar e guardar o zero e os ampères por contagem na configuração.
+
+**PC9:** alimenta a OUT2 e fica ligado o tempo todo. O bootloader o mantém desligado, e `MX_GPIO_Init` o liga. Nada mais
+mexe nele, e ele não aparece na configuração, na telemetria nem no Pitwall.
 
 ## Na Megasquirt
 
