@@ -100,6 +100,7 @@ static Load load[OUTPUTS];
 static double now;                                     /* segundos */
 static int outputTaskPhaseUs;                          /* instante da tarefa das saidas no periodo */
 static bool jitter;
+static double driftChance, nextTask;                   /* > 0: a tarefa escorrega como no FreeRTOS */
 static bool adcRunning;
 
 static uint32_t activeCcr[OUTPUTS];                    /* o timer so troca o CCR no inicio do periodo */
@@ -244,8 +245,12 @@ static void OnePeriod(void)
         }
         if (adcRunning && us == (int)ADC_SAMPLE_DELAY_US + 180)
             HAL_ADC_ConvCpltCallback(&hadc1);
-        if (us == taskAt)
+        if (driftChance > 0.0 ? now >= nextTask : us == taskAt)
+        {
             OutputTask(NULL);
+            /* osDelay(10) conta do fim do trabalho: se ele passa da virada do tick, a volta dura 11 ms. */
+            nextTask = now + 0.010 + (Uniform() < driftChance ? 0.001 : 0.0) - STEP_US * 0.5e-6;
+        }
     }
 
     for (int o = 0; o < OUTPUTS; ++o)
@@ -316,6 +321,7 @@ static void Begin(Config_Protection mode)
     srand(1);
     outputTaskPhaseUs = 5000;
     jitter = false;
+    driftChance = nextTask = 0.0;
     adcRunning = true;
     if (PdmConfig_Check(&pdmConfig) != CONFIG_CHECK_OK)
         abort();
@@ -732,6 +738,46 @@ static void SelectorLatency(void)
     elsewhere = 4095u;
 }
 
+/* O mesmo, com a tarefa das saidas escorregando por todo o periodo. O pior corte com visita pode passar
+   do pior sem visita so pelos 3 periodos que ela descarta. */
+static void SelectorLatencyDrift(void)
+{
+    double worst[2] = {0}, best[2] = {1.0, 1.0};       /* [1] = com visita entre o curto e o corte */
+    int cases[2] = {0};
+    for (int n = 0; n < 1200; ++n)
+    {
+        Begin(PROTECTION_PROTECT);
+        srand((unsigned)n + 1u);
+        elsewhere = (n & 1) ? 4095u : 0u;
+        pdmConfig.outputs[OUT_PC7].start_ms = 50u;
+        Start();
+        driftChance = (n % 3 == 0) ? 0.5 : 0.1;
+        nextTask = (n % 100) * 1e-4;
+        SendDuty(OUT_PC7, 100u);
+        const double when = 0.4 + (n % 337) * 0.001;
+        load[OUT_PC7].shortFrom = when;
+        int seen = -1;
+        while (!OutputProtection_IsCut(OUT_PC7) && now < 2.0)
+        {
+            Run(0.01);
+            if (seen < 0 && now >= when)
+                seen = (selector != 0) ? visits - 1 : visits;
+        }
+        const bool visited = visits > seen;
+        Run(0.03);
+        CHECK(outputProtection[OUT_PC7].trips == 1u);
+        const double delay = lastOnTime[OUT_PC7] - when;
+        worst[visited] = fmax(worst[visited], delay);
+        best[visited] = fmin(best[visited], delay);
+        ++cases[visited];
+    }
+    printf("Tarefa escorregando: sem visita no meio %d curtos, %.0f a %.0f ms; com visita %d, %.0f a %.0f ms\n",
+           cases[0], best[0] * 1e3, worst[0] * 1e3, cases[1], best[1] * 1e3, worst[1] * 1e3);
+    CHECK(cases[0] > 300 && cases[1] > 100 && best[0] >= 0.090 && best[1] >= 0.090);
+    CHECK(worst[1] - worst[0] <= 0.031);
+    elsewhere = 4095u;
+}
+
 /* O seletor nao sai da posicao 0 na partida, contando, em aviso ou esperando para tentar de novo. */
 static void SelectorWaits(void)
 {
@@ -775,6 +821,7 @@ int main(void)
     Sweep();
     SelectorReads();
     SelectorLatency();
+    SelectorLatencyDrift();
     SelectorWaits();
     CHECK(badVisits == 0);
     printf(failures ? "simulacao: %d FALHAS\n" : "simulacao das correntes: ok\n", failures);
