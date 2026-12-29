@@ -151,11 +151,25 @@ Resultados na placa de bancada, em 28/12/2026, só no USB, sem 12 V e sem carga 
 | SW1 a SW4 no 1º, 2º e 3º período depois de uma troca | Nas mesmas faixas dos outros períodos |
 | Mensagens CAN em loopback | 43 de 43 |
 | Curto simulado, corte em 100 ms, sem troca no meio | 125 curtos: 88 a 101 ms |
-| Curto simulado, com uma troca no meio | 14 curtos: 111 a 131 ms, e **um em 147 ms** |
+| Curto simulado, com uma troca no meio | 13 curtos: 111 a 131 ms. Mais um sem medida confiável |
 | Configuração e bootloader no fim | Iguais aos do começo |
 
-O tempo do corte foi lido pelo ST-Link, com erro de uns 3 ms. O caso de 147 ms teve uma troca só. A causa provável é a
-tarefa das saídas juntar um período bom com um descartado e perder o bom, mas isso não foi confirmado.
+O tempo do corte foi lido pelo ST-Link, com erro de uns 3 ms. De 160 curtos, 139 foram medidos: os outros caíram em
+buracos da gravação ou fora dela. A corrente simulada entra no lugar da última leitura, então a contagem começa até 10 ms
+antes e o corte pode sair em 88 ms com o ajuste em 100 ms. Com corrente de verdade isso não acontece.
+
+**Os 147 ms:** um curto apareceu com esse tempo, mas a gravação parou 39 ms bem no começo dele, entre ler o relógio e
+ler a corrente. O tempo real está entre 108 e 147 ms.
+
+A simulação passou a mover a tarefa das saídas pelo período, como o `osDelay(10)` faz:
+
+| 1200 curtos simulados no PC | Corta em |
+| --- | --- |
+| Sem troca no meio | 96 a 124 ms |
+| Com troca no meio | 112 a 152 ms |
+
+O pior caso com troca passa do pior sem troca em 28 ms, dentro dos 30 previstos. Testei também guardar a leitura boa
+quando a tarefa pega dois períodos de uma vez. O pior caso não mudou, e a mudança ficou de fora.
 
 As SW1 a SW3 da placa de bancada estão com o circuito solto e alternam entre dois níveis a cada 10 ms, com ou sem a
 troca. Por isso a mediana da telemetria muda de um teste para outro. Só a SW4 serve de referência: 8 contagens antes e
@@ -164,7 +178,7 @@ depois.
 Falta:
 
 - [ ] Conferir a tabela do seletor na placa, com 12 V e uma corrente conhecida em cada saída.
-- [ ] Descobrir por que um corte demorou 147 ms (abaixo).
+- [ ] Repetir a medida do corte na placa, com o relógio lido também depois da corrente.
 - [ ] Calibrar cada AlwaysOn, criar os campos dos sensores e ligar o envio.
 
 **PC9:** alimenta a OUT2. É uma AlwaysOn como as outras: ligada por padrão, ou com condição. Ela liga quando a
