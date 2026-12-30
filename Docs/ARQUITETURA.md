@@ -628,6 +628,6 @@ Ainda falta:
 - [ ] Conferir no carro o byte dos CAN outputs: o código antigo lia o byte 1 da 1572, e o novo lê o byte 2.
 - [ ] Medir o uso do processador com a CAN do carro.
 - [ ] Converter as correntes para ampères. Faltam os valores de RSENSE.
-- [ ] **Proteção de sobrecorrente: só avisa até a calibração.** Os quatro pinos foram conferidos na bancada em 28/12/2026 ([SOBRECORRENTE.md](SOBRECORRENTE.md), seção 6). Na placa de bancada, só o circuito da U4 está soldado. Falta conferir os RSENSE na placa oficial e acertar os limites com carga.
+- [ ] **Proteção de sobrecorrente: só avisa até a calibração.** Os quatro pinos foram conferidos na bancada em 28/12/2026 ([SOBRECORRENTE.md](SOBRECORRENTE.md), seção 6). Na placa de bancada, em 29/12/2026, falta o resistor ao GND da U5 (SW2). Falta conferir os RSENSE na placa oficial e acertar os limites com carga.
 - [ ] Resistor de pull-down no PC12: solto, o relé do alternador vai para nível alto.
 - [ ] Decidir sobre a detecção de queda de tensão (BOR) e a proteção de escrita do bootloader.

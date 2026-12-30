@@ -322,8 +322,8 @@ Na U4, quatro tentativas antes dessa não valeram, porque a ligação ainda esta
   não gerou aviso com o limite de fábrica. O teste com um limite menor está logo abaixo.
 - **U1:** o aviso na PC7 foi falso. O SW3 parece ter guardado a carga do teste anterior: em cerca de 35 s, sem mexer
   em nada, caiu de 4095 para 4070.
-- **RSENSE da U4:** as 728 contagens dão perto de 430 Ω, se o resistor estava do lado da smart switch. O esquemático
-  diz 500 Ω. É uma estimativa: falta medir com o multímetro.
+- **RSENSE da U4:** as 728 contagens **não** medem o RSENSE. O R96 ainda não estava soldado nesse dia, e só foi montado
+  em 29/12. O que essa leitura mostrou está em [A U4 com o R96 montado](#a-u4-com-o-r96-montado).
 - **Entrada solta engana a proteção:** SW1, SW2 e SW3 não têm o circuito soldado nesta placa. Eles subiram junto com o
   vizinho e deram curto falso ao +12 V. Sem o RSENSE, uma saída pode até avisar sobrecorrente sem corrente nenhuma.
 - **Trocas com a placa ligada:** da U4 até a U2, a placa não foi desligada entre as trocas. O certo é desligar antes.
@@ -368,11 +368,133 @@ Os 1600 ms são os 1500 ms de `start_ms` mais os 100 ms de `trip_ms`. A telemetr
 precisão da medida. Nenhuma outra saída avisou nem cortou. No fim, a configuração original voltou, conferida byte a
 byte. Falta repetir o limite de 1000 com o contato firme, para confirmar que abaixo do limite não há aviso.
 
+### Resistores ao GND em todas as entradas
+
+Feito em 29/12/2026, na placa de bancada, sem 12 V, sem carga e com as saídas com PWM em 0. O Diogo soldou 470 Ω entre o
+pino do ADC e o GND na SW1, na SW2 e na SW3, no lugar do capacitor, que estava vazio.
+
+Com a saída desligada, a leitura fica em `offLevel`. Com ela ligada, em `filtered`. Cada uma é a mediana das amostras do
+período e depois a mediana dos últimos 3 períodos ([adc_manager.c](../Core/App/Adc/adc_manager.c)):
+
+```c
+adcSw.filtered[ch] = ADC_SW_WindowValue(SW_ON, ch);
+adcSw.offLevel[ch] = ADC_SW_WindowValue(SW_OFF, ch);
+```
+
+A telemetria só manda a leitura com a saída ligada. Por isso estes valores foram lidos na memória, pelo ST-Link, com o
+chip rodando. Contagens do ADC, sem nada ligado nas entradas:
+
+| Leitura | Antes, em 4 leituras | Com 470 Ω, mediana em 12 s | Com 470 Ω, menor e maior |
+| --- | --- | --- | --- |
+| SW1, ventoinha | 401 a 1445 | **1** | 0 a 2 |
+| SW2, bomba de combustível | 573 a 1210 | **1** | 0 a 2 |
+| SW3, bomba de água | 537 a 1452 | **0** | 0 a 1 |
+| SW4, servos | 6 | 6 | 5 a 8 |
+
+Depois, 3,3 V por um resistor de 2k no pino do ADC, uma entrada por vez. A conta dá 780:
+
+| 3,3 V em | SW1 | SW2 | SW3 | SW4 |
+| --- | --- | --- | --- | --- |
+| SW2 | 1 | **798** | 1 | 6 |
+| SW3 | 1 | 1 | **797** | 6 |
+| SW1 | **796** | 1 | 1 | 6 |
+
+As três mediram quase o mesmo, e nenhuma mexeu com as outras. A SW1 repetida mais tarde deu 798. **O pulo de uma entrada
+para a outra vinha da falta do resistor ao GND.** Falta repetir com as saídas a 50%.
+
+**A SW2 está solta de novo:** o 470 Ω dela foi tirado para montar a U4. Ela já voltou a flutuar, de 90 a 590 contagens.
+
+### A U4 com o R96 montado
+
+| Peça | Ligação | Valor |
+| --- | --- | --- |
+| R96 | Saída de corrente da VND7004 (ADC_4) ao GND: é o RSENSE | 470 Ω, soldado em 29/12 |
+| R94 | Em série, da ADC_4 ao pino do ADC (ADC_SW4) | 1k |
+| C31 | Do pino do ADC ao GND | Desconhecido |
+
+Com o mesmo resistor de 2k, que pela SW1 vale 1,94k:
+
+| 3,3 V em | SW4 medido | Esperado só com R96 e R94 |
+| --- | --- | --- |
+| Nenhum lugar | 3 | 0 |
+| ADC_4, antes do R94 | **553** | 798 |
+| ADC_SW4, depois do R94 (contato de uns 2 s) | **1674** | 1764 |
+
+As duas leituras são menores que o esperado: há outro caminho da ADC_4 para o GND. Descontando o R96, e com o R94 em 1k:
+
+| Medida | Tensão na ADC_4 | Resistência desse caminho |
+| --- | --- | --- |
+| 28/12, ainda sem o R96: 728 contagens | 0,58 V | 420 Ω |
+| 29/12, 3,3 V na ADC_4 | 0,44 V | 850 Ω |
+| 29/12, 3,3 V na ADC_SW4 | 0,34 V | 1270 Ω |
+
+**Hipótese, ainda não confirmada:** é o próprio pino da VND7004, que está sem alimentação. Um resistor teria sempre o
+mesmo valor, e este caminho conduz mais quando a tensão sobe, como um diodo. Nesse caso ele deve sumir com os 12 V
+ligados, e o RSENSE volta a valer 470 Ω. Dois cuidados com essa conta:
+
+- A última linha depende muito do R94. Com ele 5% fora do valor, ela vai de 780 a 2400 Ω. Se ele for de 1,04k, as duas
+  medidas de 29/12 também batem com um resistor fixo de 850 Ω. Só a de 28/12 não bate.
+- A medida de 28/12 foi feita com as saídas a 50%, e o ponto exato da ligação não foi anotado.
+
+Para confirmar, meça o R96 com o multímetro, com a placa desligada, e repita com os 12 V ligados.
+
+### Motor com PWM nos servos (pendente)
+
+O teste vai ligar um motor de ventoinha, de uns 500 mA, na PB14. A dúvida é o C31: se o motor segurar tensão com a saída
+desligada, a VND7004 sobe o pino de corrente, e o capacitor pode não descarregar antes da leitura.
+
+O firmware usa as amostras a partir de `ADC_SW_SETTLE_US`, 450 µs depois de ligar. A da SW4 sai aos 510 µs:
+
+```c
+if ((convStart >= ADC_SW_SETTLE_US) && (convEnd <= ccr))
+    ph = SW_ON;
+```
+
+O [captura_sw4.py](../Testes/Placa/captura_sw4.py) lê essas amostras pelo ST-Link e estima o capacitor. Ele só lê: não
+grava, não reinicia e não liga saída. Precisa de numpy e matplotlib, do debug fechado e do firmware da placa igual ao
+`.elf` do `build/Debug`:
+
+```powershell
+python Testes/Placa/captura_sw4.py medir --segundos 20
+python Testes/Placa/captura_sw4.py simular
+```
+
+**Resultado simulado, e não medido**, com 50%, 1k + 470 Ω e o motor segurando tensão. O valor final é a leitura
+no fim da fase ligada:
+
+| Capacitor | Leitura do firmware | Valor final | Capacitor estimado | Leitura boa a partir de |
+| --- | --- | --- | --- | --- |
+| 10 nF | 167 | 189 | Menos de 47 nF | 0,5 ms |
+| 47 nF | 165 | 189 | Menos de 54 nF | 0,8 ms |
+| 100 nF | 169 | 188 | 100 nF | 1,3 ms |
+| 220 nF | 178 | 186 | 220 nF | 2,5 ms |
+| 470 nF | **255** | 190 | 462 nF | 4,8 ms |
+
+Até 220 nF a mediana quase não sente o capacitor. A diferença para o valor final é a corrente do motor ainda subindo.
+
+Na placa, só a leitura foi testada, com a PB14 a 100% e sem carga: 11 contagens, sem perder nenhum período no firmware.
+
+Cuidados no teste:
+
+- **Use duty perto de 50%.** Em 100% o capacitor não descarrega e não dá para medir.
+- **A PB12 não faz PWM:** ela fica ligada direto enquanto a PB14 tiver duty. Ligue o motor só na PB14.
+- **A PB14 está em só avisa:** use uma fonte com limite de corrente ou um fusível.
+- **Pode aparecer curto falso com o +12 V** se o motor segurar tensão com a saída desligada. É só aviso.
+- **O sinal é pequeno.** Com K típico de 13800, 470 Ω e 3,25 V, são cerca de 43 contagens por ampere: uns 21 em 500 mA.
+
+### Firmware 1.2.0 na placa
+
+Em 29/12/2026 o 1.2.0 (`23cf0f1`) foi gravado na placa de bancada pelo F5 do VS Code. Ele iniciou pelo bootloader, a
+telemetria funcionou, e a configuração gravada e o bootloader ficaram iguais, conferidos byte a byte. A PC9 apareceu
+ligada na telemetria. O resto da PC9, como mudar as condições dela pelo Pitwall, **não foi testado na placa**.
+
 ## 7. O que falta
 
-- [ ] Conferir na placa oficial se o RSENSE das quatro está montado. Na de bancada, só o da U4 está. Sem ele, não ligue
-  o modo que corta.
+- [ ] Conferir na placa oficial se o RSENSE das quatro está montado. Na de bancada, falta o da
+  U5 (SW2). Sem ele, não ligue o modo que corta.
 - [ ] Opcional: repetir na PB14 o limite de 1000 contagens, com o resistor firme. Não pode avisar.
+- [ ] Repetir as leituras sem carga com as saídas a 50%, agora com os resistores ao GND.
+- [ ] Medir a SW4 com o motor em PWM e confirmar o RSENSE da U4 com os 12 V ligados.
 - [ ] Calibrar: `adc_zero` e `amps_per_count` de cada saída.
 - [ ] Confirmar o valor de cada RSENSE. Com 3,9k, o ADC chega ao máximo perto de 11,7 A. Com 500 Ω, perto de 91 A.
 - [ ] Rever os limites de fábrica: os 6 A da PC6 foram pensados para servo, e ela é a bomba de combustível.
