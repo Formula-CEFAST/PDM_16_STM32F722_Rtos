@@ -69,6 +69,36 @@ static void DefaultsMatchOldCode(void)
     }
 }
 
+/* A conta que estava fixa no servo.c. */
+static int OldPulse(int servo, int percent)
+{
+    if (servo < 2)
+        return (int)(2200.0f - (float)((5 + percent * 45 / 100) * 1600) / 100.0f);
+    return 1000 + percent * 10;
+}
+
+static void Pulses(void)
+{
+    const PdmConfig saved = pdmConfig;
+
+    for (int s = 0; s < SERVO_COUNT; ++s)
+    {
+        for (int percent = 0; percent <= 100; ++percent)
+        {
+            const int diff = OutputLogic_GetPulse((Config_ServoId)s, (uint8_t)percent) - OldPulse(s, percent);
+            assert(s < 2 ? abs(diff) <= 16 : diff == 0);
+            assert((percent != 0 && percent != 100) || diff == 0);
+        }
+        assert(OutputLogic_GetPulse((Config_ServoId)s, 255u) == pdmConfig.servos[s].pulse_100_us);
+    }
+    pdmConfig.servos[SERVO_2] = (Config_Servo){ 500u, 2500u };
+    assert(OutputLogic_GetPulse(SERVO_2, 0u) == 500u && OutputLogic_GetPulse(SERVO_2, 25u) == 1000u);
+    pdmConfig.servos[SERVO_2] = (Config_Servo){ 2500u, 500u };
+    assert(OutputLogic_GetPulse(SERVO_2, 25u) == 2000u && OutputLogic_GetPulse(SERVO_2, 100u) == 500u);
+    assert(OutputLogic_GetPulse(SERVO_1, 100u) == 1400u);       /* o outro nao muda */
+    pdmConfig = saved;
+}
+
 static void SendU16(uint32_t id, int value)
 {
     uint8_t data[8] = {0};
@@ -188,6 +218,7 @@ int main(void)
 {
     defaults = pdmConfig;
     DefaultsMatchOldCode();
+    Pulses();
     Conditions();
     AlwaysOn();
     Inputs();

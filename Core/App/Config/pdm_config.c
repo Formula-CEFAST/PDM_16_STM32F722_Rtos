@@ -21,6 +21,16 @@ enum
 #define ONLY_IF(...)   { { __VA_ARGS__ }, NO_CONDITION, NO_CONDITION, NO_CONDITION }
 #define ALWAYS_ON(label) { .name = (label), .conditions = { NO_CONDITION, NO_CONDITION, NO_CONDITION, \
                            NO_CONDITION }, .on_duty = 100u, .duty_input = CONFIG_NO_INPUT }
+/* Usado tambem para completar uma configuracao antiga. Servos invertidos: 0% e o pulso maior. */
+#define SERVO_DEFAULT_PERIOD_MS 20u
+#define SERVO_DEFAULTS                      \
+    {                                       \
+        [SERVO_1]    = { 2120u, 1400u },    \
+        [SERVO_2]    = { 2120u, 1400u },    \
+        [SERVO_PWM1] = { 1000u, 2000u },    \
+        [SERVO_PWM2] = { 1000u, 2000u },    \
+        [SERVO_PWM5] = { 1000u, 2000u },    \
+    }
 #define BIT_ON(in)     ONLY_IF(.input = (in), .compare = COMPARE_EQUAL, .on_value = 1.0f)
 
 PdmConfig pdmConfig =
@@ -91,7 +101,27 @@ PdmConfig pdmConfig =
     },
     .servo_input = IN_PWM1,
     .esc_input = IN_PWM2,
+    .servo_period_ms = SERVO_DEFAULT_PERIOD_MS,
+    .esc_period_ms = SERVO_DEFAULT_PERIOD_MS,
+    .servos = SERVO_DEFAULTS,
 };
+
+static void SetDefaultServos(PdmConfig *config)
+{
+    static const Config_Servo servos[SERVO_COUNT] = SERVO_DEFAULTS;
+
+    config->servo_period_ms = SERVO_DEFAULT_PERIOD_MS;
+    config->esc_period_ms = SERVO_DEFAULT_PERIOD_MS;
+    memcpy(config->servos, servos, sizeof(servos));
+}
+
+void PdmConfig_FromV4(const uint8_t old[CONFIG_V4_SIZE], PdmConfig *config)
+{
+    _Static_assert(offsetof(PdmConfig, servos) == CONFIG_V4_SIZE, "a versao 4 acaba onde os pulsos comecam");
+
+    memcpy(config, old, CONFIG_V4_SIZE);
+    SetDefaultServos(config);
+}
 
 void PdmConfig_FromV3(const uint8_t old[CONFIG_V3_SIZE], PdmConfig *config)
 {
@@ -101,6 +131,7 @@ void PdmConfig_FromV3(const uint8_t old[CONFIG_V3_SIZE], PdmConfig *config)
     memcpy(config, old, before);
     config->outputs[OUT_ON_C9] = alwaysOnC9;
     memcpy(&config->servo_input, &old[before], CONFIG_V3_SIZE - before);
+    SetDefaultServos(config);
 }
 
 static bool InputExists(const PdmConfig *config, uint8_t input)
@@ -162,6 +193,29 @@ static bool OutputIsValid(const PdmConfig *config, uint32_t index)
            ProtectionIsValid(output, index);
 }
 
+static bool PulseIsValid(uint16_t us)
+{
+    return us >= CONFIG_PULSE_MIN_US && us <= CONFIG_PULSE_MAX_US;
+}
+
+/* So divisores que mantem as bordas dos pulsos fora da leitura do ADC1 (output_control.c). */
+static bool PeriodIsValid(uint8_t ms)
+{
+    return ms == 20u || ms == 10u || ms == 5u;
+}
+
+static bool ServosAreValid(const PdmConfig *config)
+{
+    for (uint32_t i = 0u; i < SERVO_COUNT; ++i)
+    {
+        if (!PulseIsValid(config->servos[i].pulse_0_us) || !PulseIsValid(config->servos[i].pulse_100_us))
+            return false;
+    }
+    return PeriodIsValid(config->servo_period_ms) && PeriodIsValid(config->esc_period_ms) &&
+           (config->servo_input == CONFIG_NO_INPUT || InputExists(config, config->servo_input)) &&
+           (config->esc_input == CONFIG_NO_INPUT || InputExists(config, config->esc_input));
+}
+
 uint8_t PdmConfig_Check(const PdmConfig *config)
 {
     for (uint32_t i = 0u; i < CONFIG_MAX_INPUTS; ++i)
@@ -174,8 +228,5 @@ uint8_t PdmConfig_Check(const PdmConfig *config)
         if (!OutputIsValid(config, i))
             return (uint8_t)(CONFIG_CHECK_OUTPUT + i);
     }
-    if ((config->servo_input != CONFIG_NO_INPUT && !InputExists(config, config->servo_input)) ||
-        (config->esc_input != CONFIG_NO_INPUT && !InputExists(config, config->esc_input)))
-        return CONFIG_CHECK_SERVO;
-    return CONFIG_CHECK_OK;
+    return ServosAreValid(config) ? CONFIG_CHECK_OK : CONFIG_CHECK_SERVO;
 }

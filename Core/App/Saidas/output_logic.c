@@ -61,6 +61,16 @@ bool OutputLogic_GetDuty(uint8_t input, uint8_t *duty)
     return true;
 }
 
+uint16_t OutputLogic_GetPulse(Config_ServoId servo, uint8_t percent)
+{
+    const int32_t from = pdmConfig.servos[servo].pulse_0_us;
+    const int32_t to = pdmConfig.servos[servo].pulse_100_us;
+
+    if (percent > 100u)
+        percent = 100u;
+    return (uint16_t)(from + (to - from) * (int32_t)percent / 100);
+}
+
 static bool Evaluate(const Config_Condition *condition, bool wasOn)
 {
     float value;

@@ -10,6 +10,7 @@
 #include "Can/can_manager.h"
 #include "Config/config_store.h"
 #include "Saidas/output_control.h"
+#include "Saidas/servo.h"
 #include "Saidas/output_protection.h"
 #include "Uart/boot_service.h"
 #include "Uart/can_list.h"
@@ -150,6 +151,7 @@ void Placa_Start(void)
 {
     BootReceiver_Init(&receiver);
     Outputs_LoadConfig();
+    Servo_InitConfig();
     OutputManager_Init();
     adcData.temperature = -12.5f;                  /* negativa, para testar o sinal */
     adcData.vref = 3.297f;
@@ -186,7 +188,10 @@ void Placa_Step(void)
     if (fakeTick % 10u == 0u)
     {
         if (!servosHeld)
+        {
+            Servos_Update();
             Heartbeat_Alive(HEARTBEAT_SERVOS);
+        }
         if (!adcHeld)
             Heartbeat_Alive(HEARTBEAT_ADC);
         if (!servosHeld && !adcHeld && !CanTest_IsHeld(HEARTBEAT_OUTPUTS))

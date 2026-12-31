@@ -25,13 +25,46 @@ static bool canSoftStartActive[MAX_INDICE_DRIVERS] = {false};
 
 // ================= INIT =================
 
-#if (SERVO_PERIOD_US != 2u * ADC_PWM_PERIOD_US)
-#error "Servo period must be 2x the output PWM period to stay phase-locked"
+/* O ADC1 le uma vez a cada 10 ms. Com periodos multiplos de 5 ms, os pulsos caem sempre nos mesmos
+   lugares, fora da leitura. Outro periodo aceito em PdmConfig_Check precisa passar por esta conta. */
+#if (ADC_PWM_PERIOD_US % SERVO_MIN_PERIOD_US) != 0u
+#error "O periodo minimo dos servos tem de dividir o periodo das saidas"
 #endif
 #if (SERVO_PHASE_US <= ADC1_WIN_END_US) || \
-    ((SERVO_PHASE_US + SERVO_MAX_PULSE_US) >= (ADC_PWM_PERIOD_US + ADC1_WIN_START_US))
-#error "SERVO_PHASE_US puts a servo edge inside the ADC1 scan window"
+    ((SERVO_PHASE_US + CONFIG_PULSE_MAX_US) >= (SERVO_MIN_PERIOD_US + ADC1_WIN_START_US))
+#error "SERVO_PHASE_US poe uma borda dos servos dentro da leitura do ADC1"
 #endif
+
+/* Trecho do periodo das saidas em que nenhum pulso esta em alto, em qualquer dos periodos aceitos. */
+#define SERVO_QUIET_START_US (SERVO_PHASE_US + CONFIG_PULSE_MAX_US + 100u)
+#define SERVO_QUIET_END_US   (SERVO_PHASE_US + SERVO_MIN_PERIOD_US - 500u)
+
+/* Troca o periodo e poe o contador no lugar: o pulso comeca SERVO_PHASE_US depois das saidas.
+   Chame com as interrupcoes paradas. */
+static void SetServoPeriod(TIM_TypeDef *timer, uint8_t period_ms)
+{
+    const uint32_t period = period_ms * 1000u;
+
+    timer->ARR = period - 1u;
+    timer->CNT = (TIM3->CNT + period - SERVO_PHASE_US) % period;
+}
+
+/* Com a PDM rodando: espera o fim dos pulsos, para nao cortar nenhum ao meio (menos de 10 ms).
+   O limite de voltas so evita uma trava se o TIM3 estiver parado. */
+static void ChangeServoPeriods(void)
+{
+    for (uint32_t turns = 0u; turns < 200000u; ++turns)
+    {
+        const uint32_t now = TIM3->CNT;
+        if (now >= SERVO_QUIET_START_US && now < SERVO_QUIET_END_US)
+            break;
+    }
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    SetServoPeriod(TIM2, pdmConfig.servo_period_ms);
+    SetServoPeriod(TIM4, pdmConfig.esc_period_ms);
+    __set_PRIMASK(primask);
+}
 
 /* Reinicia todos os timers de PWM no mesmo instante: as saidas ligam juntas e os disparos
    dos ADCs e os servos ficam sempre na mesma posicao do periodo. */
@@ -58,9 +91,8 @@ static void AlignPwmTimers(void)
     /* Disparos do ADC2 em 200, 450, 700 ... us de cada periodo */
     TIM8->CNT   = ADC_SW_TRIG_PERIOD_US - (ADC_SAMPLE_DELAY_US % ADC_SW_TRIG_PERIOD_US);
 
-    /* Pulso dos servos comeca aos 1000 us */
-    TIM2->CNT   = SERVO_PERIOD_US - SERVO_PHASE_US;
-    TIM4->CNT   = SERVO_PERIOD_US - SERVO_PHASE_US;
+    SetServoPeriod(TIM2, pdmConfig.servo_period_ms);
+    SetServoPeriod(TIM4, pdmConfig.esc_period_ms);
 
     TIM3->CR1  |= TIM_CR1_CEN;
     TIM12->CR1 |= TIM_CR1_CEN;
@@ -121,6 +153,9 @@ void Outputs_LoadConfig(void)
 
 void Outputs_ApplyConfig(const PdmConfig *newConfig)
 {
+    const bool newPeriods = pdmConfig.servo_period_ms != newConfig->servo_period_ms ||
+                            pdmConfig.esc_period_ms != newConfig->esc_period_ms;
+
     taskENTER_CRITICAL();              /* a interrupcao da CAN le pdmConfig */
     pdmConfig = *newConfig;
     OutputLogic_Reset();
@@ -135,6 +170,8 @@ void Outputs_ApplyConfig(const PdmConfig *newConfig)
         driver_CfgParam[channel].soft_start = config->soft_start;   /* a rampa usa o channel */
     }
     OutputProtection_LoadConfig(&pdmConfig);
+    if (newPeriods)
+        ChangeServoPeriods();
 }
 
 /* Preenche genericPWMDuty (duty) e canOutStatus (logica) com o que chegou pela CAN. */

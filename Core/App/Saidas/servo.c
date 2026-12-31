@@ -1,163 +1,45 @@
- /*
+/*
  * servo.c
  *
  *  Created on: 5 de fev. de 2026
  *      Author: diogo
  */
 
-
 #include "servo.h"
+#include "output_logic.h"
 #include "app_data.h"
+#include "tim.h"
 
-
-/* ================================
-   Servo configuration array
-================================ */
-
-static Servo_CfgType servoCfg[MAX_SERVOS] =
+/* command: posicao em genericPWMDuty. 0 vem de servo_input, e 1, de esc_input (UpdateCommands).
+   Os canais do mesmo timer tem sempre a mesma frequencia. */
+static const struct
 {
-		//Servos 1 e 2
-    {
-        .canIndice = 0,
-        .inicialAngle = 0,
-        .maxAngle = 180.0f,
-        .anguloIndice = 0,
-        .minPulse = 600.0f,    // us (ou CCR mínimo)
-        .maxPulse = 2200.0f,   // us (ou CCR máximo)
-        .TIM_Handle = &htim2,    // será atribuído no init
-        .TIM_Channel = TIM_CHANNEL_3
-
-    },
-
-    {
-        .canIndice = 1,
-        .inicialAngle = 0,
-        .maxAngle = 180.0f,
-        .anguloIndice = 0,
-        .minPulse = 600.0f,
-        .maxPulse = 2200.0f,
-        .TIM_Handle = &htim2,
-        .TIM_Channel = TIM_CHANNEL_4
-
-    },
-
-
-	//Spare PWM Signals and main ESC signal output
-    {
-            .canIndice = 2,
-            .inicialAngle = 0,
-            .maxAngle = 180.0f,
-            .anguloIndice = 1,
-            .minPulse = 1000.0f,
-            .maxPulse = 2000.0f,
-            .TIM_Handle = &htim4,
-            .TIM_Channel = TIM_CHANNEL_3
-
-        },
-		{
-			    .canIndice = 3,
-			    .inicialAngle = 0,
-			    .maxAngle = 100.0f,
-			    .anguloIndice = 1,
-			    .minPulse = 1000.0f,
-			    .maxPulse = 2000.0f,
-			    .TIM_Handle = &htim4,
-			    .TIM_Channel = TIM_CHANNEL_4
-
-			},
-			{
-						    .canIndice = 3,
-						    .inicialAngle = 0,
-						    .maxAngle = 100.0f,
-						    .anguloIndice = 1,
-						    .minPulse = 1000.0f,
-						    .maxPulse = 2000.0f,
-						    .TIM_Handle = &htim4,
-						    .TIM_Channel = TIM_CHANNEL_2
-
-						}
+    TIM_HandleTypeDef *timer;
+    uint32_t channel;
+    uint8_t  command;
+} outputs[SERVO_COUNT] =
+{
+    [SERVO_1]    = { &htim2, TIM_CHANNEL_4, 0u },     /* PB11, coletor */
+    [SERVO_2]    = { &htim2, TIM_CHANNEL_3, 0u },     /* PB10, coletor */
+    [SERVO_PWM1] = { &htim4, TIM_CHANNEL_4, 1u },     /* PB9 */
+    [SERVO_PWM2] = { &htim4, TIM_CHANNEL_2, 1u },     /* PB7 */
+    [SERVO_PWM5] = { &htim4, TIM_CHANNEL_3, 1u },     /* PB8 */
 };
 
-
-static uint32_t Servo_GetPulseForPercent(uint16_t indiceServo, uint8_t percent)
+void Servos_Update(void)
 {
-    if(indiceServo >= MAX_SERVOS)
-        return 0u;
-
-    if(percent > 100u)
-        percent = 100u;
-
-    /* Primeiro dois servos: coletor invertido com escala 0..42 */
-    if (indiceServo < 2)
+    for (uint32_t i = 0u; i < SERVO_COUNT; ++i)
     {
-    	uint32_t scaled = 5u + (percent * (55u - 10u)) / 100u; // 10..43
-        uint32_t pulse_width = servoCfg[indiceServo].maxPulse -
-            (scaled * (servoCfg[indiceServo].maxPulse - servoCfg[indiceServo].minPulse)) / 100u;
-
-        return pulse_width;
+        __HAL_TIM_SET_COMPARE(outputs[i].timer, outputs[i].channel,
+                              OutputLogic_GetPulse((Config_ServoId)i, genericPWMDuty[outputs[i].command]));
     }
-
-    // Outros: Standard output linear curve
-    return (uint32_t)(servoCfg[indiceServo].minPulse + percent * 10u);
 }
-
-/* ================================
-   Init
-================================ */
 
 void Servo_InitConfig(void)
 {
-    for(uint8_t i = 0; i < MAX_SERVOS; i++)
-    {
-        HAL_TIM_PWM_Start(servoCfg[i].TIM_Handle, servoCfg[i].TIM_Channel);
-
-        /* inicializa o duty genérico com o ângulo inicial configurado */
-        genericPWMDuty[ servoCfg[i].anguloIndice ] = (uint8_t)servoCfg[i].inicialAngle;
-
-
-        if(i < 2){
-            servoMoveTo(i);
-      }
-        else
-        	__HAL_TIM_SET_COMPARE(servoCfg[i].TIM_Handle,
-        			servoCfg[i].TIM_Channel,
-                    1000);
-            //escMoveTo(i);
-    }
+    genericPWMDuty[0] = 0u;
+    genericPWMDuty[1] = 0u;
+    for (uint32_t i = 0u; i < SERVO_COUNT; ++i)
+        HAL_TIM_PWM_Start(outputs[i].timer, outputs[i].channel);
+    Servos_Update();
 }
-
-/* ================================
-   Move servo (lê genericPWMDuty)
-================================ */
-
-void servoMoveTo(uint16_t indiceServo)
-{
-    if(indiceServo >= MAX_SERVOS)
-        return;
-
-    Servo_CfgType *servo = &servoCfg[indiceServo];
-
-    uint8_t percent = genericPWMDuty[ servo->anguloIndice ];
-
-    uint32_t pulse = Servo_GetPulseForPercent(indiceServo, percent);
-
-    __HAL_TIM_SET_COMPARE(servo->TIM_Handle,
-                          servo->TIM_Channel,
-                          pulse);
-}
-
-
-void escMoveTo(uint16_t indiceServo)
-{
-    servoMoveTo(indiceServo);
-}
-
-/* Atualiza todos os servos (chamar periodicamente) */
-void Servos_Update(void)
-{
-    for(uint16_t i = 0; i < MAX_SERVOS; ++i)
-    {
-        servoMoveTo(i);
-    }
-}
-

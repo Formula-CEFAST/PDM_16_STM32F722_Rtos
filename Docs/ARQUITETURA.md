@@ -213,15 +213,16 @@ bloquear fica em [overcurrent.c](../Core/App/Saidas/overcurrent.c).
 ## 5. Configuração
 
 Tudo que pode mudar sem mexer na placa fica em um `struct` só,
-[pdm_config.h](../Core/App/Config/pdm_config.h). O mesmo bloco de 2340 bytes vai para a Flash e para o Pitwall.
+[pdm_config.h](../Core/App/Config/pdm_config.h). O mesmo bloco de 2360 bytes vai para a Flash e para o Pitwall.
 
 ```mermaid
 classDiagram
     class PdmConfig {
         inputs[32]
         outputs[11]
-        servo_input
-        esc_input
+        servo_input, esc_input
+        servo_period_ms, esc_period_ms
+        servos[5]: pulse_0_us, pulse_100_us
     }
     class Config_CanInput {
         id, type, byte, bit
@@ -252,6 +253,8 @@ classDiagram
 - **Saída:** até 4 condições, com `any` = 1 para OU e 0 para E. Verdadeira, usa `on_duty`. Falsa, usa o duty
   da entrada `duty_input`.
 
+- **Servos e ESC:** pulso em 0% e em 100% de cada sinal, e a frequência de cada grupo. Limites e motivos:
+  [SERVOS.md](SERVOS.md).
 - **AlwaysOn:** sem nenhuma condição, fica sempre ligada. Com condição, segue só a lógica, sem duty nem soft
   start. O relé também é assim, mas sem condição ele fica desligado.
 
@@ -372,25 +375,28 @@ servos ou o ESC. As AlwaysOn não contam. Uma AlwaysOn com condição desliga ao
 mensagem chegar de novo.
 
 Atualizar o firmware não mexe no setor 2. Se `CONFIG_VERSION` mudar, as gravações antigas são ignoradas.
-A versão 2 trouxe as AlwaysOn, a 3, a sobrecorrente, e a 4, a PC9.
+A versão 2 trouxe as AlwaysOn, a 3, a sobrecorrente, a 4, a PC9, e a 5, os pulsos e a frequência dos servos.
 
-A versão 3 é a exceção: ela é aproveitada, e a PC9 entra sempre ligada, como era
+As versões 3 e 4 são a exceção: elas são aproveitadas. Os servos entram com os pulsos de fábrica a 50 Hz e, na 3, a
+PC9 entra sempre ligada, como era
 ([pdm_config.c](../Core/App/Config/pdm_config.c)). Nada é regravado até o próximo Gravar na PDM:
 
 ```c
 memcpy(config, old, before);
 config->outputs[OUT_ON_C9] = alwaysOnC9;
 memcpy(&config->servo_input, &old[before], CONFIG_V3_SIZE - before);
+SetDefaultServos(config);
 ```
 
 | Teste no PC ([test_config_store.c](../Testes/test_config_store.c)) | Resultado |
 | --- | --- |
-| Setor com 1 a 7 gravações da versão 3 | Vale a última, igual byte a byte, com a PC9 ligada |
-| Queda de energia na primeira gravação nova | Vale a antiga. Com o setor cheio (6 ou 7 antigas), volta ao padrão |
+| Setor com 1 a 7 gravações da versão 3, ou 1 a 6 da 4 | Vale a última, igual byte a byte, com o padrão no que faltava |
+| Versões 3 e 4 no mesmo setor | Vale a gravada por último |
+| Queda de energia na primeira gravação nova | Vale a antiga. Com o setor cheio (6 ou 7 antigas da versão 3, ou 6 da 4), volta ao padrão |
 | Volta ao firmware antigo, grava, e instala o novo de novo | Vale a mais nova |
 | Gravação antiga alterada | Ignorada |
 
-Voltar ao firmware antigo ignora as gravações da versão 4: vale a última da versão 3 que ainda estiver no setor, ou o
+Voltar ao firmware antigo ignora as gravações mais novas: vale a última que ele entende e ainda estiver no setor, ou o
 padrão. Antes disso, use Salvar versão no Pitwall.
 
 ## 7. UART
@@ -575,6 +581,7 @@ como zero.
 | Quero | Onde |
 | --- | --- |
 | Mudar a mensagem CAN ou a lógica de uma saída, inclusive das AlwaysOn | Pitwall, abas CAN Inputs e Outputs. Não precisa compilar |
+| Mudar o pulso ou a frequência dos servos e do ESC | Pitwall, aba Outputs. Não precisa compilar |
 | Mudar o padrão de fábrica | `pdm_config.c`. Uma configuração já gravada na placa continua valendo |
 | Criar um campo novo na configuração | `pdm_config.h`, `PdmConfig_Check`, `CONFIG_VERSION` e o `electron/pdm/config.ts` do Pitwall |
 | Criar um comando novo na UART | `uart_link.c` (`LinkTask`) e a tabela do `Uart/README.md` |
@@ -586,6 +593,7 @@ Testes no PC, sem a placa (Python e `gcc`):
 
 ```powershell
 python Testes/test_output_logic.py
+python Testes/test_servos.py
 python Testes/test_telemetry.py
 python Testes/Simulacao/simular.py
 python Testes/Placa/test_can.py --virtual

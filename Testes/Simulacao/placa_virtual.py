@@ -8,7 +8,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 APP = ROOT / "Core" / "App"
 SOURCES = ("app_data.c", "Config/pdm_config.c", "Saidas/output_control.c", "Saidas/output_logic.c",
-           "Saidas/output_protection.c", "Saidas/overcurrent.c", "Saidas/driver_cfg.c",
+           "Saidas/output_protection.c", "Saidas/overcurrent.c", "Saidas/driver_cfg.c", "Saidas/servo.c",
            "Can/can_manager.c", "Can/can_monitor.c", "Can/can_tx.c", "Can/pdm_messages.c",
            "Vigia/heartbeat.c", "Vigia/heartbeat_task.c", "BootProtocol/boot_crc.c",
            "BootProtocol/boot_frame.c", "BootProtocol/boot_receiver.c", "Uart/can_list.c", "Uart/can_test.c",
@@ -23,7 +23,7 @@ class VirtualBoard:
     def __init__(self):
         library = ROOT / "build" / "simulacao" / "placa_virtual.dll"
         library.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["gcc", "-shared", "-std=gnu11", "-O1", "-Wall", "-DPDM_CORRENTE_SIMULADA",
+        subprocess.run(["gcc", "-shared", "-fPIC", "-std=gnu11", "-O1", "-Wall", "-DPDM_CORRENTE_SIMULADA",
                         "-DPDM_CAN_LOOPBACK", "-DCAN_FALSO_COM_HAL", f"-I{ROOT / 'Testes' / 'can_falso'}",
                         f"-I{HERE / 'hal_falso'}", f"-I{APP}", f"-I{ROOT / 'Core' / 'Inc'}",
                         str(HERE / "placa_virtual.c"), *(str(APP / s) for s in SOURCES), "-lm", "-o", str(library)],

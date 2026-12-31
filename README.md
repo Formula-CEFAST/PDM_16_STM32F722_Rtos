@@ -7,6 +7,7 @@ Megasquirt pela CAN, controla as saídas de potência, os servos e o ESC, e conv
 | --- | --- |
 | [Docs/ARQUITETURA.md](Docs/ARQUITETURA.md) | Entender como tudo funciona, com desenhos e trechos do código |
 | [Docs/SOBRECORRENTE.md](Docs/SOBRECORRENTE.md) | A proteção de sobrecorrente: regras, ajustes, testes e resultados |
+| [Docs/SERVOS.md](Docs/SERVOS.md) | Pulsos e frequência dos servos e do ESC, limites e testes |
 | [Docs/CAN.md](Docs/CAN.md) | As mensagens que a PDM envia pela CAN, a tarefa vigia e o teste com loopback |
 | [Bootloader/README.md](Bootloader/README.md) | Atualizar a placa pela UART |
 | [Uart/README.md](Uart/README.md) | Formato dos comandos da UART |

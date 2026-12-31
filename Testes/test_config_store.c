@@ -88,41 +88,45 @@ static void Store(void)
     assert(LoadedDuty() == -1);
 }
 
-/* Grava como o firmware da versao 3: registro de 2256 bytes, sem a PC9. */
-static void SaveV3(uint32_t index, uint8_t duty)
+/* Grava como os firmwares das versoes 3 (sem a PC9) e 4: sem os pulsos dos servos, e com zero no lugar
+   dos periodos. offset em bytes. */
+static uint32_t SaveOld(uint32_t version, uint32_t offset, uint8_t duty)
 {
-    static uint32_t record[(CONFIG_V3_SIZE + 12u) / 4u];
+    static uint8_t image[CONFIG_V4_SIZE];
     const PdmConfig config = WithDuty(duty);
-    const size_t before = offsetof(PdmConfig, outputs[OUT_ON_C9]);
-    const uint32_t words = CONFIG_V3_SIZE / 4u;
+    const uint8_t tail[4] = { config.servo_input, config.esc_input, 0u, 0u };
+    const uint32_t size = (version == 4u) ? CONFIG_V4_SIZE : CONFIG_V3_SIZE;
+    uint32_t trailer[3] = { version, 0u, 0x47464350u };
 
-    memcpy(record, &config, before);
-    memcpy((uint8_t *)record + before, &config.servo_input, 4u);
-    record[words] = 3u;
-    record[words + 1u] = BootCRC_Calculate((const uint8_t *)record, CONFIG_V3_SIZE);
-    record[words + 2u] = 0x47464350u;
-    memcpy(&fakeFlash[index * (words + 3u)], record, sizeof(record));
+    memcpy(image, &config, size - 4u);
+    memcpy(&image[size - 4u], tail, 4u);
+    trailer[1] = BootCRC_Calculate(image, size);
+    memcpy((uint8_t *)fakeFlash + offset, image, size);
+    memcpy((uint8_t *)fakeFlash + offset + size, trailer, sizeof(trailer));
+    return offset + size + sizeof(trailer);
 }
 
-static void Migration(void)
+static void MigrationFrom(uint32_t version, uint32_t most)
 {
     PdmConfig config, expected;
 
-    _Static_assert(CONFIG_V3_SIZE == 2244u, "a versao 3 tem 2244 bytes");
-    for (uint32_t count = 1u; count <= 7u; ++count)         /* setor com 1 a 7 gravacoes antigas */
+    for (uint32_t count = 1u; count <= most; ++count)       /* setor com 1 ou mais gravacoes antigas */
     {
+        uint32_t end = 0u;
         memset(fakeFlash, 0xFF, sizeof(fakeFlash));
         for (uint32_t i = 0u; i < count; ++i)
-            SaveV3(i, (uint8_t)(10u + i));
+            end = SaveOld(version, end, (uint8_t)(10u + i));
         memset(&config, 0xEE, sizeof(config));
         assert(ConfigStore_Load(&config));
         expected = WithDuty((uint8_t)(9u + count));
-        assert(memcmp(&config, &expected, sizeof(config)) == 0);      /* tudo igual e a PC9 sempre ligada */
+        assert(memcmp(&config, &expected, sizeof(config)) == 0);      /* tudo igual, e o novo com o padrao */
 
         /* Queda de energia na primeira gravacao nova: sem apagar o setor, vale a antiga. */
         const int before = erases;
         config = WithDuty(50u);
         config.outputs[OUT_ON_C9].conditions[0] = config.outputs[OUT_PC8].conditions[0];
+        config.servos[SERVO_2] = (Config_Servo){ 900u, 2100u };
+        config.servo_period_ms = 5u;
         wordsLeft = 300;
         assert(!ConfigStore_Save(&config));
         wordsLeft = INT32_MAX;
@@ -135,18 +139,34 @@ static void Migration(void)
         }
     }
     /* Voltou ao firmware antigo e gravou depois: a mais nova vale. */
+    const uint32_t stride = ((version == 4u) ? CONFIG_V4_SIZE : CONFIG_V3_SIZE) + 12u;
     memset(fakeFlash, 0xFF, sizeof(fakeFlash));
     config = WithDuty(30u);
     assert(ConfigStore_Save(&config));
-    SaveV3(2u, 31u);
+    SaveOld(version, 2u * stride, 31u);
     assert(LoadedDuty() == 31);
     config = WithDuty(32u);
     assert(ConfigStore_Save(&config) && LoadedDuty() == 32);
     /* Alterada: ignora. */
     memset(fakeFlash, 0xFF, sizeof(fakeFlash));
-    SaveV3(0u, 20u);
+    SaveOld(version, 0u, 20u);
     fakeFlash[100] ^= 1u;
     assert(LoadedDuty() == -1);
+}
+
+static void Migration(void)
+{
+    _Static_assert(CONFIG_V3_SIZE == 2244u && CONFIG_V4_SIZE == 2340u, "tamanhos antigos");
+    MigrationFrom(3u, 7u);
+    MigrationFrom(4u, 6u);
+
+    /* As duas no mesmo setor: a 4 foi gravada depois, na primeira posicao livre dela. */
+    memset(fakeFlash, 0xFF, sizeof(fakeFlash));
+    SaveOld(3u, SaveOld(3u, 0u, 20u), 21u);
+    SaveOld(4u, 2u * (CONFIG_V4_SIZE + 12u), 22u);
+    assert(LoadedDuty() == 22);
+    SaveOld(3u, 4u * (CONFIG_V3_SIZE + 12u), 23u);          /* e depois a 3 de novo */
+    assert(LoadedDuty() == 23);
 }
 
 #define REJECT(code, change) do { PdmConfig c = pdmConfig; change; assert(PdmConfig_Check(&c) == (code)); } while (0)
@@ -181,6 +201,12 @@ static void Check(void)
     REJECT(CONFIG_CHECK_OK, c.outputs[2].protection = PROTECTION_PROTECT; c.outputs[2].amps_per_count = 0.01f);
     REJECT(CONFIG_CHECK_OUTPUT + 4u, c.outputs[4].protection = PROTECTION_WARN);      /* rele nao tem leitura */
     REJECT(CONFIG_CHECK_SERVO, c.servo_input = 30u);
+    REJECT(CONFIG_CHECK_SERVO, c.servos[SERVO_1].pulse_0_us = 499u);
+    REJECT(CONFIG_CHECK_SERVO, c.servos[SERVO_PWM5].pulse_100_us = 2501u);
+    REJECT(CONFIG_CHECK_OK, c.servos[SERVO_2] = ((Config_Servo){ 2500u, 500u }));
+    REJECT(CONFIG_CHECK_SERVO, c.servo_period_ms = 0u);
+    REJECT(CONFIG_CHECK_SERVO, c.esc_period_ms = 3u);       /* 333 Hz cai na leitura do ADC1 */
+    REJECT(CONFIG_CHECK_OK, c.servo_period_ms = 5u; c.esc_period_ms = 10u);
 }
 
 int main(void)

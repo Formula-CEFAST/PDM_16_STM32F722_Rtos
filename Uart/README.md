@@ -107,7 +107,7 @@ a gravação mantém a anterior. Se ela cair durante o apagamento, a PDM volta a
 firmware não mexe nesse setor.
 
 Mudou um campo de `PdmConfig`? Aumente `CONFIG_VERSION`: as configurações já gravadas são ignoradas e a
-PDM volta ao padrão, a não ser que você escreva a conversão, como `PdmConfig_FromV3`. Mude junto o `electron/pdm/config.ts` do Pitwall.
+PDM volta ao padrão, a não ser que você escreva a conversão, como `PdmConfig_FromV4`. Mude junto o `electron/pdm/config.ts` do Pitwall.
 
 | Comando | Pedido | Resposta |
 | --- | --- | --- |

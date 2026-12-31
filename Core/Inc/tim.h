@@ -58,10 +58,10 @@ extern TIM_HandleTypeDef htim12;
 #define ADC1_WIN_START_US     (ADC_SAMPLE_DELAY_US - ADC1_EDGE_MARGIN_US)
 #define ADC1_WIN_END_US       (ADC_SAMPLE_DELAY_US + ADC1_SCAN_US + ADC1_EDGE_MARGIN_US)
 
-/* Servos (20 ms): o pulso comeca 1000 us depois das saidas, longe do scan do ADC1 */
-#define SERVO_PERIOD_US       20000u
+/* Servos: o pulso comeca 1000 us depois das saidas, longe do scan do ADC1. O periodo vem da
+   configuracao: 20, 10 ou 5 ms. */
 #define SERVO_PHASE_US        1000u
-#define SERVO_MAX_PULSE_US    2200u
+#define SERVO_MIN_PERIOD_US   5000u
 /* USER CODE END Private defines */
 
 void MX_TIM2_Init(void);

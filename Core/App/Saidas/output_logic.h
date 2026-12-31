@@ -15,6 +15,9 @@ bool OutputLogic_GetInput(uint8_t input, float *value);
 /* Como GetInput, mas arredondado e limitado a 0 a 100. */
 bool OutputLogic_GetDuty(uint8_t input, uint8_t *duty);
 
+/* Pulso de um servo ou ESC, em us, para um comando de 0 a 100. */
+uint16_t OutputLogic_GetPulse(Config_ServoId servo, uint8_t percent);
+
 /* Avalia as condicoes da saida. Sem nenhuma, so as AlwaysOn ficam ligadas. */
 bool OutputLogic_IsOn(Config_OutputId output);
 

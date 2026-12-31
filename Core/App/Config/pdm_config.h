@@ -8,7 +8,7 @@
    PdmConfig vai igual para a Flash e para o Pitwall: mudou um campo, mude CONFIG_VERSION e o
    electron/pdm/config.ts do Pitwall. */
 
-#define CONFIG_VERSION        4u
+#define CONFIG_VERSION        5u
 #define CONFIG_NAME_SIZE      24u             /* UTF-8, completado com zeros */
 #define CONFIG_MAX_INPUTS     32u
 #define CONFIG_MAX_CONDITIONS 4u
@@ -74,24 +74,41 @@ typedef enum
     OUT_FIRST_ALWAYS_ON = OUT_ON_B13
 } Config_OutputId;
 
+/* Sinais de pulso. pulse_0_us maior que pulse_100_us inverte o sentido. */
+typedef enum { SERVO_1 = 0, SERVO_2, SERVO_PWM1, SERVO_PWM2, SERVO_PWM5, SERVO_COUNT } Config_ServoId;
+
+#define CONFIG_PULSE_MIN_US 500u
+#define CONFIG_PULSE_MAX_US 2500u
+
+typedef struct
+{
+    uint16_t pulse_0_us;     /* pulso com o comando em 0%; e tambem o de antes da primeira mensagem */
+    uint16_t pulse_100_us;
+} Config_Servo;
+
 typedef struct
 {
     Config_CanInput inputs[CONFIG_MAX_INPUTS];
     Config_Output   outputs[OUT_COUNT];
     uint8_t servo_input;     /* servos 1 e 2 */
     uint8_t esc_input;       /* PWM 1, 2 e 5 */
-    uint8_t reserved[2];
+    uint8_t servo_period_ms; /* servos 1 e 2: 20, 10 ou 5 (50, 100 ou 200 Hz) */
+    uint8_t esc_period_ms;   /* PWM 1, 2 e 5 */
+    Config_Servo servos[SERVO_COUNT];
 } PdmConfig;
 
 _Static_assert(sizeof(Config_CanInput) == 40u && sizeof(Config_Condition) == 12u &&
-               sizeof(Config_Output) == 96u && sizeof(PdmConfig) == 2340u, "formato gravado mudou");
+               sizeof(Config_Output) == 96u && sizeof(PdmConfig) == 2360u, "formato gravado mudou");
 
 extern PdmConfig pdmConfig;          /* em uso; comeca com o padrao */
 
-/* A versao 3 e igual, sem a ultima saida (PC9). */
-#define CONFIG_V3_SIZE (sizeof(PdmConfig) - sizeof(Config_Output))
+/* A versao 4 e igual, sem os pulsos e os periodos dos servos. A 3 tambem nao tinha a ultima saida (PC9). */
+#define CONFIG_V4_SIZE 2340u
+#define CONFIG_V3_SIZE (CONFIG_V4_SIZE - sizeof(Config_Output))
 
-/* Converte uma configuracao da versao 3: a PC9 entra sempre ligada, como era. */
+/* Convertem uma configuracao antiga. O que faltava entra como era: servos a 50 Hz com os pulsos de
+   fabrica, e a PC9 sempre ligada. */
+void PdmConfig_FromV4(const uint8_t old[CONFIG_V4_SIZE], PdmConfig *config);
 void PdmConfig_FromV3(const uint8_t old[CONFIG_V3_SIZE], PdmConfig *config);
 
 #define CONFIG_CHECK_OK     0u
