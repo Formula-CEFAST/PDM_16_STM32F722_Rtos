@@ -123,6 +123,8 @@ Voltar a um firmware antigo ignora o que foi gravado na versão 5. Antes disso, 
 ```powershell
 python Testes/test_output_logic.py
 python Testes/test_servos.py
+python Testes/test_funcionamento.py 60
+python Testes/Simulacao/simular.py
 ```
 
 | Teste | Resultado |
@@ -135,8 +137,14 @@ python Testes/test_servos.py
 | Placa virtual: 333 Hz e pulso de 499 µs | Recusados, e a configuração anterior continua |
 | Pulsos de 500 a 2500 µs, de 1 em 1, a 50, 100 e 200 Hz | Nenhuma borda na leitura do ADC1 |
 | Mensagens da CAN e tarefa vigia na placa virtual | 43 de 43 |
+| Saídas PC7, PC6, PB14 com PB12, PC8, relé, 6 AlwaysOn e os 5 sinais, a 50, 100 e 200 Hz | Certos em 34.385 comandos sorteados |
+| Travamento: 60 min simulados em cada frequência | Nenhuma tarefa parada |
+| ADC1 e ADC2 com o `adc_manager.c` de verdade: SW1 a SW4, 4 canais da SW5 e 4 da SW6, sensores e 4 spares | Todos certos antes e depois de trocar a frequência, sem leitura descartada |
+| Curto, motor travado e leituras falsas (`simular.py`) | Cortes certos. Falha 1 conferência, a contagem de casos sorteados da linha 776, igual na branch PC9 |
+| `test_sobrecorrente.py` na placa virtual | 23 de 27. Os 4 casos a 10% de duty falham igual na PC9: o ADC da placa virtual não tem amostras nesse duty |
 
-A placa virtual tem um relógio simples: ela não testa a espera pelo trecho sem pulso.
+A placa virtual tem um relógio simples: ela não testa a espera pelo trecho sem pulso, nem interrupções,
+prioridades do FreeRTOS ou a parte elétrica dos ADCs. Um travamento desse tipo só aparece na placa.
 
 ## 8. O que falta
 

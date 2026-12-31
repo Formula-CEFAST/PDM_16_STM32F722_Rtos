@@ -150,6 +150,7 @@ static void Dispatch(const Boot_FrameView *request)
 void Placa_Start(void)
 {
     BootReceiver_Init(&receiver);
+    fakeTim3.ARR = fakeTim12.ARR = 9999u;          /* como no tim.c: a telemetria divide por ele */
     Outputs_LoadConfig();
     Servo_InitConfig();
     OutputManager_Init();

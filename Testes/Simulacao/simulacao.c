@@ -807,6 +807,55 @@ static void SelectorWaits(void)
     CHECK(visits >= 5);
 }
 
+/* Todos os canais dos dois ADCs, com as saidas ligadas, antes e depois de trocar a frequencia dos servos. */
+static void AllAdcChannels(void)
+{
+    static const uint8_t periods[] = { 20u, 10u, 5u, 20u };
+    uint16_t before, rejected, overruns;
+    uint8_t shorts;
+
+    Begin(PROTECTION_PROTECT);
+    for (int o = 0; o < OUTPUTS; ++o)
+    {
+        load[o].constantAmps = (400.0 + 100.0 * o) * load[o].ampsPerCount;
+        load[o].noiseCounts = 0.0;
+    }
+    Start();
+    ADC_GetDiagnostics(&shorts, &before, &overruns);
+    const uint16_t overrunsBefore = overruns;
+    for (size_t n = 0; n < sizeof(periods); ++n)
+    {
+        static PdmConfig config;
+        config = pdmConfig;
+        config.servo_period_ms = config.esc_period_ms = periods[n];
+        Outputs_ApplyConfig(&config);
+        for (int o = 0; o < OUTPUTS; ++o)              /* trocar a configuracao esquece o que veio da CAN */
+            SendDuty(o, 60u);
+        CHECK(fakeTim2.ARR == periods[n] * 1000u - 1u && fakeTim4.ARR == fakeTim2.ARR);
+        for (int p = 0; p < 4; ++p)
+        {
+            sw56[0][p] = (uint16_t)(300 + 100 * p + 10 * (int)n);
+            sw56[1][p] = (uint16_t)(1300 + 100 * p + 10 * (int)n);
+        }
+        for (int i = 2; i <= 6; ++i)                   /* sensores e os 4 spares */
+            adcBuffer[i] = (uint16_t)(500 * i + 10 * (int)n);
+        Run(4.0);
+        const float sw[4] = { adcData.smartswitch1_current[0], adcData.smartswitch2_current[0],
+                              adcData.smartswitch3_current[0], adcData.smartswitch4_current[0] };
+        for (int o = 0; o < OUTPUTS; ++o)
+            CHECK(fabsf(sw[senseOf[o]] - (400.0f + 100.0f * o)) <= 2.0f);
+        for (int p = 0; p < 4; ++p)
+            CHECK(adcData.smartswitch5[p] == sw56[0][p] && adcData.smartswitch6[p] == sw56[1][p]);
+        CHECK(adcData.sensorCurrent == adcBuffer[2]);
+        const float spare[4] = { adcData.analogSpare1, adcData.analogSpare2, adcData.analogSpare3, adcData.analogSpare4 };
+        for (int i = 0; i < 4; ++i)
+            CHECK(fabsf(spare[i] - 3.3f * adcBuffer[3 + i] / 4095.0f) < 1e-3f);
+        ADC_GetDiagnostics(&shorts, &rejected, &overruns);
+        CHECK(shorts == 0u && rejected == before && overruns == overrunsBefore);
+    }
+    printf("Canais dos ADCs: SW1 a SW4, 4 da SW5, 4 da SW6, sensores e 4 spares certos a 50, 100 e 200 Hz\n");
+}
+
 int main(void)
 {
     defaults = pdmConfig;
@@ -823,6 +872,7 @@ int main(void)
     SelectorLatency();
     SelectorLatencyDrift();
     SelectorWaits();
+    AllAdcChannels();
     CHECK(badVisits == 0);
     printf(failures ? "simulacao: %d FALHAS\n" : "simulacao das correntes: ok\n", failures);
     return failures != 0;
