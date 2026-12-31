@@ -18,7 +18,11 @@ Os pulsos e a frequência dos cinco sinais são mudados pelo Pitwall, em **Outpu
 | PWM 2 | PB7 | TIM4 CH2 | Generic PWM 2 | ESC da ventoinha, ou reserva sem uso |
 | PWM 5 | PB8 | TIM4 CH3 | Generic PWM 2 | ESC da ventoinha, ou reserva sem uso |
 
-Os servos do coletor são **Savöx SW-2294SG**, dito pelo Diogo em 31/12/2026. Falta confirmar em qual dos três o ESC está ligado. Os três saem com o mesmo comando.
+Os servos do coletor são **Savöx SW-2294SG**, dito pelo Diogo em 31/12/2026. O ESC está em um dos três PWM. Os três
+saem com o mesmo comando, e o Diogo decidiu em 31/12/2026 deixar assim por enquanto.
+
+Para deixar só um seguindo o comando, sem mudar o firmware, grave 1000 µs em 0% e em 100% nos outros dois. Eles continuam
+com um pulso, mas parado em 1000 µs.
 
 A energia dos servos vem da PB14 e da PB12, que continuam em 100 Hz. Este documento trata só dos sinais.
 
@@ -141,6 +145,6 @@ A placa virtual tem um relógio simples: ela não testa a espera pelo trecho sem
 - [ ] Comparar as leituras descartadas do ADC1 a 50, 100 e 200 Hz.
 - [ ] Trocar a frequência com um servo ligado e ver se ele se mexe.
 - [x] Modelo dos servos: Savöx SW-2294SG.
-- [ ] Modelo e pino do ESC, para saber a frequência que ele aceita.
+- [ ] Modelo do ESC, para saber a frequência que ele aceita.
 - [ ] Medir a tensão que chega aos servos e comparar com a do modelo, 16,8 V.
 - [ ] Achar o curso de cada servo, primeiro solto e depois montado no coletor.
