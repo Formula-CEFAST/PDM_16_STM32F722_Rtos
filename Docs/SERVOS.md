@@ -51,7 +51,7 @@ Dados do [fabricante](https://www.teamsavox.com/product/sw-2294sg/) e da
 | --- | --- | --- |
 | Frequência | 50 a 360 Hz | 50 Hz de fábrica. 100 e 200 Hz também servem |
 | Pulso | 600 a 2400 µs, cerca de 180° | 2120 a 1400 µs, cerca de 72°. O Pitwall aceita de 500 a 2500: não passe do limite do servo |
-| Tensão | 16,8 V, sem mínimo informado | 7,2 V no esquemático: **conferir** |
+| Tensão | 16,8 V, sem mínimo informado | 14 V no carro, já funcionando, dito pelo Diogo em 31/12/2026. O esquemático ainda mostra 7,2 V |
 | Corrente travado | 5,2 A a 16,8 V | Dois servos: até 10,4 A. O limite de fábrica da PB14 é 20 A |
 
 Os 72° saem da conta 720 µs × 180° / 1800 µs. Os valores de fábrica não mudaram por causa do modelo.
@@ -146,5 +146,4 @@ A placa virtual tem um relógio simples: ela não testa a espera pelo trecho sem
 - [ ] Trocar a frequência com um servo ligado e ver se ele se mexe.
 - [x] Modelo dos servos: Savöx SW-2294SG.
 - [ ] Modelo do ESC, para saber a frequência que ele aceita.
-- [ ] Medir a tensão que chega aos servos e comparar com a do modelo, 16,8 V.
 - [ ] Achar o curso de cada servo, primeiro solto e depois montado no coletor.
