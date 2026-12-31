@@ -18,7 +18,7 @@ Os pulsos e a frequência dos cinco sinais são mudados pelo Pitwall, em **Outpu
 | PWM 2 | PB7 | TIM4 CH2 | Generic PWM 2 | ESC da ventoinha, ou reserva sem uso |
 | PWM 5 | PB8 | TIM4 CH3 | Generic PWM 2 | ESC da ventoinha, ou reserva sem uso |
 
-Falta confirmar em qual dos três o ESC está ligado. Os três saem com o mesmo comando.
+Os servos do coletor são **Savöx SW-2294SG**, dito pelo Diogo em 31/12/2026. Falta confirmar em qual dos três o ESC está ligado. Os três saem com o mesmo comando.
 
 A energia dos servos vem da PB14 e da PB12, que continuam em 100 Hz. Este documento trata só dos sinais.
 
@@ -35,7 +35,22 @@ Para inverter o sentido, o pulso em 0% fica maior que o de 100%, como já é nos
 - **O pulso em 0% é também o de quando a PDM liga**, até a primeira mensagem da CAN.
 - **No ESC, o pulso em 0% precisa ser o de motor parado.** Se for maior, a ventoinha pode girar sozinha ao ligar.
 - **Um pulso além do curso força o servo contra o batente** e pode danificá-lo. Mude aos poucos.
-- Confira no manual do servo e do ESC se eles aceitam mais de 50 Hz.
+- Confira no manual do ESC se ele aceita mais de 50 Hz.
+
+### O servo do coletor, Savöx SW-2294SG
+
+Dados do [fabricante](https://www.teamsavox.com/product/sw-2294sg/) e da
+[folha de dados](https://www.minicars.se/internt/artiklar/internal_documents/SW-2294SG_Spec-Sheet.pdf), lidos em
+31/12/2026:
+
+| Dado | Servo | Na PDM |
+| --- | --- | --- |
+| Frequência | 50 a 360 Hz | 50 Hz de fábrica. 100 e 200 Hz também servem |
+| Pulso | 600 a 2400 µs, cerca de 180° | 2120 a 1400 µs, cerca de 72°. O Pitwall aceita de 500 a 2500: não passe do limite do servo |
+| Tensão | 16,8 V, sem mínimo informado | 7,2 V no esquemático: **conferir** |
+| Corrente travado | 5,2 A a 16,8 V | Dois servos: até 10,4 A. O limite de fábrica da PB14 é 20 A |
+
+Os 72° saem da conta 720 µs × 180° / 1800 µs. Os valores de fábrica não mudaram por causa do modelo.
 
 ## 3. A conta
 
@@ -125,5 +140,7 @@ A placa virtual tem um relógio simples: ela não testa a espera pelo trecho sem
   dão 10,6%, e 1400 µs, 7,0%.
 - [ ] Comparar as leituras descartadas do ADC1 a 50, 100 e 200 Hz.
 - [ ] Trocar a frequência com um servo ligado e ver se ele se mexe.
-- [ ] Modelo dos servos e do ESC, para saber a frequência e o curso que eles aceitam.
+- [x] Modelo dos servos: Savöx SW-2294SG.
+- [ ] Modelo e pino do ESC, para saber a frequência que ele aceita.
+- [ ] Medir a tensão que chega aos servos e comparar com a do modelo, 16,8 V.
 - [ ] Achar o curso de cada servo, primeiro solto e depois montado no coletor.
